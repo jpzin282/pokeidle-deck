@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.pokeidle.deck"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
     }
@@ -33,7 +33,6 @@ android {
 }
 
 dependencies {
-    // Travando versões antigas e estáveis para evitar erros
     implementation(platform("androidx.compose:compose-bom:2024.02.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -45,8 +44,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.core:core-ktx:1.12.0")
 
-    // GeckoView 122 (Estável e compatível com o Android 14)
-    implementation("org.mozilla.geckoview:geckoview:124.0.20240311093411")
+    // Versão 124 correta e existente no repositório da Mozilla
+    implementation("org.mozilla.geckoview:geckoview:124.0.20240401114208")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
