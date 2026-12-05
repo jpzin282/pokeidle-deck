@@ -43,8 +43,36 @@ class SessionManager(private val runtime: GeckoRuntime, private val configApplie
         return session
     }
 
-    @Synchronized fun activate(accountId: Long) { _states.update { it + (accountId to SessionState.Active) } }
-    @Synchronized fun suspend(accountId: Long) { if (_states.value[accountId] is SessionState.Active) _states.update { it + (accountId to SessionState.Suspended) } }
+    @Synchronized
+fun activate(accountId: Long) {
+    sessions.forEach { (id, session) ->
+        if (id != accountId) {
+            session.setFocused(false)
+        }
+    }
+
+    sessions[accountId]?.let {
+        it.setActive(true)
+        it.setFocused(true)
+    }
+
+    _states.update {
+        it + (accountId to SessionState.Active)
+    }
+}
+    @Synchronized
+fun suspend(accountId: Long) {
+    sessions[accountId]?.let {
+        it.setFocused(false)
+        it.setActive(false)
+    }
+
+    if (_states.value[accountId] is SessionState.Active) {
+        _states.update {
+            it + (accountId to SessionState.Suspended)
+        }
+    }
+}
     @Synchronized fun close(accountId: Long) { sessions.remove(accountId)?.close(); _states.update { it + (accountId to SessionState.Loaded) } }
 
     @Synchronized
