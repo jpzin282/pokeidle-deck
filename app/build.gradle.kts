@@ -46,7 +46,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
 
     // GeckoView 122 (Estável e compatível com o Android 14)
-    implementation("org.mozilla.geckoview:geckoview:122.0.20240129192822") 
+    implementation("org.mozilla.geckoview:geckoview:124.0.20240311093411")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
