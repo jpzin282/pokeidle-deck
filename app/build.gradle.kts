@@ -44,7 +44,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.core:core-ktx:1.12.0")
 
-    // Versão 124 correta e existente no repositório da Mozilla
     implementation("org.mozilla.geckoview:geckoview:124.0.20240401114208")
 
     implementation("androidx.room:room-runtime:2.6.1")
