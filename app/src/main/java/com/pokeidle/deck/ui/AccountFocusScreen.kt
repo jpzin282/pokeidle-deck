@@ -32,16 +32,17 @@ fun AccountFocusScreen(account: Account, config: AccountConfig?, sessionManager:
             Text(account.label, style = MaterialTheme.typography.titleMedium)
         }
         AndroidView(
-            modifier = Modifier.fillMaxSize(), 
-            factory = { ctx -> 
-                GeckoView(ctx).apply { 
-                    setSession(session)
-                    if (!isLoaded) {
-                        session.loadUri("https://pokeidle.io/")
-                        isLoaded = true
-                    }
-                } 
+    modifier = Modifier.fillMaxSize(), 
+    factory = { ctx -> 
+        GeckoView(ctx).apply { 
+            setSession(session)
+            if (!isLoaded) {
+                session.loadUri("https://pokeidle.io/")
+                isLoaded = true
             }
-        )
+        } 
+    },
+    onRelease = { view ->
+        view.releaseSession()
     }
-}
+)
