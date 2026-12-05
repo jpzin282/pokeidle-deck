@@ -1,0 +1,45 @@
+package com.pokeidle.deck.ui
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.pokeidle.deck.AppContainer
+import com.pokeidle.deck.automation.RemoteScriptRepository
+import com.pokeidle.deck.automation.ScriptUpdateStatus
+import com.pokeidle.deck.data.Account
+import com.pokeidle.deck.data.AccountConfig
+import com.pokeidle.deck.data.AccountRepository
+import com.pokeidle.deck.session.SessionManager
+import com.pokeidle.deck.session.SessionState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+@OptIn(ExperimentalCoroutinesApi::class)
+class DeckViewModel(private val repo: AccountRepository, val sessionManager: SessionManager, private val scriptRepo: RemoteScriptRepository) : ViewModel() {
+    val accounts: StateFlow<List<Account>> = repo.observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val sessionStates: StateFlow<Map<Long, SessionState>> = sessionManager.states
+    private val _focused = MutableStateFlow<Long?>(null)
+    val focused: StateFlow<Long?> = _focused.asStateFlow()
+    private val _settingsFor = MutableStateFlow<Long?>(null)
+    val settingsFor: StateFlow<Long?> = _settingsFor.asStateFlow()
+    val focusedConfig: StateFlow<AccountConfig?> = _focused.flatMapLatest { id -> if (id == null) flowOf(null) else repo.observeConfig(id) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val settingsConfig: StateFlow<AccountConfig?> = _settingsFor.flatMapLatest { id -> if (id == null) flowOf(null) else repo.observeConfig(id) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _scriptStatus = MutableStateFlow<ScriptUpdateStatus>(ScriptUpdateStatus.Idle)
+    val scriptStatus: StateFlow<ScriptUpdateStatus> = _scriptStatus.asStateFlow()
+    init {
+        viewModelScope.launch { if (repo.accountsOnce().isEmpty()) repeat(4) { i -> repo.create(label = "Conta ${i + 1}") } }
+        viewModelScope.launch { _scriptStatus.value = ScriptUpdateStatus.Checking; _scriptStatus.value = scriptRepo.refreshIfNewer() }
+    }
+    fun focus(accountId: Long) = viewModelScope.launch { repo.config(accountId).let { sessionManager.setConfig(accountId, it) }; _focused.value = accountId; sessionManager.activate(accountId) }
+    fun unfocus() { _focused.value?.let { sessionManager.suspend(it) }; _focused.value = null }
+    fun openSettings(accountId: Long) { _settingsFor.value = accountId }
+    fun closeSettings() { _settingsFor.value = null }
+    fun rename(accountId: Long, newLabel: String) = viewModelScope.launch { repo.rename(accountId, newLabel) }
+    fun saveConfig(config: AccountConfig) = viewModelScope.launch { repo.updateConfig(config); sessionManager.setConfig(config.accountId, config); repo.log(config.accountId, "config_update", "Configuração atualizada") }
+    fun deleteAccount(accountId: Long) = viewModelScope.launch { sessionManager.close(accountId); repo.delete(accountId); repo.log(accountId, "delete", "Conta excluída") }
+    fun clearAccountData(accountId: Long) = viewModelScope.launch { sessionManager.clearSessionData(accountId); repo.resetConfig(accountId); repo.log(accountId, "clear_data", "Dados da conta limpos") }
+    companion object {
+        fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory { initializer { DeckViewModel(AccountRepository(container.db), container.sessionManager, container.scriptRepo) } }
+    }
+}
