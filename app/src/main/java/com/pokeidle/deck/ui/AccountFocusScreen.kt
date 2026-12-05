@@ -13,17 +13,35 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.session.SessionManager
 import org.mozilla.geckoview.GeckoView
+
 @Composable
 fun AccountFocusScreen(account: Account, config: AccountConfig?, sessionManager: SessionManager, onBack: () -> Unit) {
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
+    var isLoaded by remember { mutableStateOf(false) }
+    
     LaunchedEffect(account.id, config) { config?.let { sessionManager.setConfig(account.id, it) } }
-    DisposableEffect(account.id) { sessionManager.activate(account.id); onDispose { sessionManager.suspend(account.id) } }
+    DisposableEffect(account.id) { 
+        sessionManager.activate(account.id)
+        onDispose { sessionManager.suspend(account.id) } 
+    }
     BackHandler(onBack = onBack)
+    
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar") }
             Text(account.label, style = MaterialTheme.typography.titleMedium)
         }
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx -> GeckoView(ctx).apply { setSession(session); if (session.sessionState?.url.isNullOrBlank()) session.loadUri("https://pokeidle.io/") } })
+        AndroidView(
+            modifier = Modifier.fillMaxSize(), 
+            factory = { ctx -> 
+                GeckoView(ctx).apply { 
+                    setSession(session)
+                    if (!isLoaded) {
+                        session.loadUri("https://pokeidle.io/")
+                        isLoaded = true
+                    }
+                } 
+            }
+        )
     }
 }
