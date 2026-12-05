@@ -34,7 +34,7 @@ class SessionManager(private val runtime: GeckoRuntime, private val configApplie
         val session = GeckoSession(settings)
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                if (success) configs[accountId]?.let { configApplier.apply(session, it) }
+                if (success) // configs[accountId]?.let { configApplier.apply(session, it) }
             }
         }
         session.open(runtime)
