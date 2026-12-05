@@ -7,7 +7,7 @@ class ConfigApplier {
 
     fun apply(session: GeckoSession, config: AccountConfig) {
         val css = buildCss(config)
-        if (css.isNotBlank()) injectCss(session, css)
+        injectOrRemoveCss(session, css)
     }
 
     private fun buildCss(config: AccountConfig): String {
@@ -18,8 +18,12 @@ class ConfigApplier {
         return sb.toString()
     }
 
-    private fun injectCss(session: GeckoSession, css: String) {
-        val js = "(function(){var id='__deck_style__';var el=document.getElementById(id);if(!el){el=document.createElement('style');el.id=id;(document.head||document.documentElement).appendChild(el);}el.textContent=${jsString(css)};return true;})();"
+    private fun injectOrRemoveCss(session: GeckoSession, css: String) {
+        val js = if (css.isBlank()) {
+            "(function(){var el=document.getElementById('__deck_style__');if(el){el.remove();}return true;})();"
+        } else {
+            "(function(){var id='__deck_style__';var el=document.getElementById(id);if(!el){el=document.createElement('style');el.id=id;(document.head||document.documentElement).appendChild(el);}el.textContent=${jsString(css)};return true;})();"
+        }
         session.loadUri("javascript:$js")
     }
 
