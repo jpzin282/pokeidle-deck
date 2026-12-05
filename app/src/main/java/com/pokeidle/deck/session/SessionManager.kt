@@ -49,19 +49,9 @@ class SessionManager(private val runtime: GeckoRuntime, private val configApplie
 
     @Synchronized
     fun clearSessionData(accountId: Long) {
-        val session = sessions[accountId] ?: return
-        val js = """
-            try {
-                localStorage.clear();
-                sessionStorage.clear();
-                document.cookie.split(';').forEach(function(c){
-                    var e = c.indexOf('=');
-                    var n = e > -1 ? c.substr(0, e).trim() : c.trim();
-                    document.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-                });
-                location.reload();
-            } catch(e) {}
-        """.trimIndent()
-        session.loadUri("javascript:$js")
+        val contextId = "acct-$accountId"
+        runtime.storageController.clearDataForSessionContext(contextId)
+        sessions.remove(accountId)?.close()
+        _states.update { it + (accountId to SessionState.Loaded) }
     }
 }
