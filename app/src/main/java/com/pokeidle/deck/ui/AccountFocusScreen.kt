@@ -46,3 +46,5 @@ fun AccountFocusScreen(account: Account, config: AccountConfig?, sessionManager:
         view.releaseSession()
     }
 )
+    }
+}
