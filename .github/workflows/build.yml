@@ -2,7 +2,7 @@ name: Build APKs
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, experiment/geckoview-161 ]
   workflow_dispatch:
 
 jobs:
@@ -19,10 +19,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configurar Gradle 8.7
+      - name: Configurar Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.13'
 
       - name: Compilar APK de Debug
         run: gradle assembleDebug --no-daemon
