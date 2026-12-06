@@ -97,7 +97,7 @@ object GeckoProfilerCapture {
                                 capturing.set(false)
                                 Toast.makeText(
                                     appContext,
-                                    "Falha na captura Gecko: ${error.message}",
+                                    "Falha na captura Gecko: ${error?.message ?: "erro desconhecido"}",
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
