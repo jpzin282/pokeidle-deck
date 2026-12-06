@@ -41,12 +41,26 @@ class SessionManager(
     @Synchronized
     fun getOrCreate(accountId: Long): GeckoSession {
         sessions[accountId]?.let { cached ->
+            val isOpen = cached.isOpen()
+            if (isOpen) {
+                logLifecycle(
+                    accountId,
+                    cached,
+                    "getOrCreate(): reutilizando sessão em cache; isOpen=true; state=${_states.value[accountId]}"
+                )
+                return cached
+            }
+
+            // Uma sessão fechada não pode ser reassociada a uma GeckoView.
+            // Removemos apenas a referência em memória; o contextId e os dados persistentes
+            // da conta permanecem intactos para a nova GeckoSession.
+            sessions.remove(accountId)
+            _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
                 cached,
-                "getOrCreate(): cache hit; isOpen=${cached.isOpen()}; state=${_states.value[accountId]}"
+                "getOrCreate(): descartando referência em cache porque isOpen=false"
             )
-            return cached
         }
 
         val settings = GeckoSessionSettings.Builder()
@@ -89,7 +103,12 @@ class SessionManager(
             }
 
             override fun onKill(session: GeckoSession) {
-                logLifecycle(accountId, session, "ContentDelegate.onKill(): sessão encerrada pelo sistema/engine")
+                logLifecycle(
+                    accountId,
+                    session,
+                    "ContentDelegate.onKill(): sessão encerrada pelo sistema/engine; isOpen=${session.isOpen()}"
+                )
+                invalidateClosedSession(accountId, session, "onKill")
             }
 
             override fun onFirstComposite(session: GeckoSession) {
@@ -110,6 +129,39 @@ class SessionManager(
         logLifecycle(accountId, session, "getOrCreate(): open(runtime) chamado; isOpen=${session.isOpen()}")
         _states.update { it + (accountId to SessionState.Suspended) }
         return session
+    }
+
+    @Synchronized
+    private fun invalidateClosedSession(
+        accountId: Long,
+        session: GeckoSession,
+        reason: String
+    ) {
+        // Um callback atrasado de uma sessão antiga nunca deve remover uma sessão nova.
+        if (sessions[accountId] !== session) {
+            logLifecycle(
+                accountId,
+                session,
+                "$reason: ignorando invalidação porque a sessão já não é a referência atual"
+            )
+            return
+        }
+
+        if (!session.isOpen()) {
+            sessions.remove(accountId)
+            _states.update { it + (accountId to SessionState.Loaded) }
+            logLifecycle(
+                accountId,
+                session,
+                "$reason: referência da sessão fechada removida do cache; dados da conta preservados"
+            )
+        } else {
+            logLifecycle(
+                accountId,
+                session,
+                "$reason: sessão ainda reporta isOpen=true; mantendo referência"
+            )
+        }
     }
 
     @Synchronized
