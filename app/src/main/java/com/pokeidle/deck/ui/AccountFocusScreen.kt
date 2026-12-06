@@ -1,5 +1,6 @@
 package com.pokeidle.deck.ui
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -23,30 +24,33 @@ fun AccountFocusScreen(
     sessionManager: SessionManager,
     onBack: () -> Unit
 ) {
-    // Recupera ou cria a sessão no SessionManager
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
-    
-    // Variável local para controlar o carregamento inicial da URL
     var isLoaded by remember { mutableStateOf(false) }
 
-    // Dispara a ativação da sessão ao entrar na tela e suspensão ao sair
     DisposableEffect(account.id) {
+        Log.i(
+            TAG,
+            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                "[session=${System.identityHashCode(session)}] DisposableEffect: enter"
+        )
         sessionManager.activate(account.id)
         onDispose {
+            Log.i(
+                TAG,
+                "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                    "[session=${System.identityHashCode(session)}] DisposableEffect: dispose"
+            )
             sessionManager.suspend(account.id)
         }
     }
 
-    // Aplica configurações (no momento, a chamada no SessionManager está comentada)
     LaunchedEffect(account.id, config) {
         config?.let { sessionManager.setConfig(account.id, it) }
     }
 
-    // Trata o botão físico "Voltar" do Android
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize()) {
-        // Barra superior (Header)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -59,25 +63,56 @@ fun AccountFocusScreen(
             Text(account.label, style = MaterialTheme.typography.titleMedium)
         }
 
-        // Área do Navegador GeckoView com os Logs de Diagnóstico
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 GeckoView(ctx).apply {
+                    val viewId = System.identityHashCode(this)
+                    Log.i(
+                        TAG,
+                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}; isLoaded=$isLoaded"
+                    )
                     setSession(session)
-                    Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] View criada e setSession() chamado")
-                    
+                    Log.i(
+                        TAG,
+                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
+                    )
+
                     if (!isLoaded) {
-                        Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] loadUri inicial disparado")
+                        Log.i(
+                            TAG,
+                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: loadUri inicial"
+                        )
                         session.loadUri("https://pokeidle.io/")
                         isLoaded = true
+                    } else {
+                        Log.i(
+                            TAG,
+                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: loadUri ignorado; isLoaded=true"
+                        )
                     }
                 }
             },
             onRelease = { view ->
-                Log.d("PokeIdleDeck", "[Conta ${account.id}] onRelease: releaseSession() chamado")
-                view.releaseSession()
+                val viewId = System.identityHashCode(view)
+                Log.i(
+                    TAG,
+                    "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                        "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: antes de releaseSession"
+                )
+                val releasedSession = view.releaseSession()
+                Log.i(
+                    TAG,
+                    "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                        "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
+                )
             }
         )
     }
 }
+
+private const val TAG = "PokeIdleDeck"
