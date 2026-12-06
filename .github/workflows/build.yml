@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APKs
 
 on:
   push:
@@ -24,11 +24,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Compilar APK de debug
+      - name: Compilar APK de Debug
         run: gradle assembleDebug --no-daemon
 
-      - name: Enviar APK como artifact
+      - name: Compilar APK de Release
+        run: gradle assembleRelease --no-daemon
+
+      - name: Enviar APK Debug como artifact
         uses: actions/upload-artifact@v4
         with:
           name: pokeidle-deck-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Enviar APK Release como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokeidle-deck-release
+          path: app/build/outputs/apk/release/app-release.apk
