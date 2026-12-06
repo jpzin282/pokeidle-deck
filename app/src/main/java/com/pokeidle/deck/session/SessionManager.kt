@@ -19,6 +19,8 @@ class SessionManager(
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
+    // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
+    private val initialLoadRequested = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
 
@@ -55,6 +57,7 @@ class SessionManager(
             // Removemos apenas a referência em memória; o contextId e os dados persistentes
             // da conta permanecem intactos para a nova GeckoSession.
             sessions.remove(accountId)
+            initialLoadRequested.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
@@ -69,6 +72,7 @@ class SessionManager(
             .suspendMediaWhenInactive(true)
             .build()
 
+        initialLoadRequested.remove(accountId)
         val session = GeckoSession(settings)
         logLifecycle(accountId, session, "getOrCreate(): nova sessão criada; isOpen=${session.isOpen()}")
 
@@ -147,6 +151,10 @@ class SessionManager(
             return
         }
 
+        // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
+        // A próxima associação deverá carregar a página novamente.
+        initialLoadRequested.remove(accountId)
+
         if (!session.isOpen()) {
             sessions.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
@@ -162,6 +170,21 @@ class SessionManager(
                 "$reason: sessão ainda reporta isOpen=true; mantendo referência"
             )
         }
+    }
+
+    /** Retorna true somente na primeira associação que precisa iniciar a navegação desta sessão. */
+    @Synchronized
+    fun claimInitialLoad(accountId: Long): Boolean {
+        val claimed = initialLoadRequested.add(accountId)
+        logLifecycle(accountId, sessions[accountId], "claimInitialLoad(): claimed=$claimed")
+        return claimed
+    }
+
+    /** Permite tentar novamente se loadUri falhar sincronamente. */
+    @Synchronized
+    fun resetInitialLoad(accountId: Long) {
+        initialLoadRequested.remove(accountId)
+        logLifecycle(accountId, sessions[accountId], "resetInitialLoad(): solicitação inicial liberada")
     }
 
     @Synchronized
@@ -208,6 +231,7 @@ class SessionManager(
         val session = sessions.remove(accountId)
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
         session?.close()
+        initialLoadRequested.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }
@@ -218,6 +242,7 @@ class SessionManager(
         logLifecycle(accountId, sessions[accountId], "clearSessionData(): limpando contexto $contextId")
         runtime.storageController.clearDataForSessionContext(contextId)
         sessions.remove(accountId)?.close()
+        initialLoadRequested.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }
