@@ -18,10 +18,10 @@ class SessionManager(private val runtime: GeckoRuntime, private val configApplie
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
 
     @Synchronized
-    fun setConfig(accountId: Long, config: AccountConfig) {
-        configs[accountId] = config
-        sessions[accountId]?.let { configApplier.apply(it, config) }
-    }
+fun setConfig(accountId: Long, config: AccountConfig) {
+    configs[accountId] = config
+    // configApplier.apply desativado temporariamente para teste.
+}
 
     @Synchronized
     fun getOrCreate(accountId: Long): GeckoSession {
