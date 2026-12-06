@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.pokeidle.deck.AppContainer
-import com.pokeidle.deck.automation.RemoteScriptRepository
 import com.pokeidle.deck.automation.ScriptUpdateStatus
 import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
@@ -17,13 +16,11 @@ import com.pokeidle.deck.session.SessionManager
 import com.pokeidle.deck.session.SessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeckViewModel(
     private val repo: AccountRepository,
-    val sessionManager: SessionManager,
-    private val scriptRepo: RemoteScriptRepository
+    val sessionManager: SessionManager
 ) : ViewModel() {
     val accounts: StateFlow<List<Account>> =
         repo.observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -45,16 +42,15 @@ class DeckViewModel(
             if (id == null) flowOf(null) else repo.observeConfig(id)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    // Script updates remain available for a future real, verified endpoint.
+    // The current repository URL is a placeholder, so never perform a network
+    // request during app startup.
     private val _scriptStatus = MutableStateFlow<ScriptUpdateStatus>(ScriptUpdateStatus.Idle)
     val scriptStatus: StateFlow<ScriptUpdateStatus> = _scriptStatus.asStateFlow()
 
     init {
         viewModelScope.launch {
             if (repo.accountsOnce().isEmpty()) repeat(4) { i -> repo.create(label = "Conta ${i + 1}") }
-        }
-        viewModelScope.launch {
-            _scriptStatus.value = ScriptUpdateStatus.Checking
-            _scriptStatus.value = scriptRepo.refreshIfNewer()
         }
     }
 
@@ -111,8 +107,7 @@ class DeckViewModel(
             initializer {
                 DeckViewModel(
                     AccountRepository(container.db),
-                    container.sessionManager,
-                    container.scriptRepo
+                    container.sessionManager
                 )
             }
         }
