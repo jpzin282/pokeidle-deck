@@ -23,13 +23,9 @@ fun AccountFocusScreen(
     sessionManager: SessionManager,
     onBack: () -> Unit
 ) {
-    // Recupera ou cria a sessão no SessionManager
+    // Recover/create the long-lived session before the activation effect runs.
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
-    
-    // Variável local para controlar o carregamento inicial da URL
-    var isLoaded by remember { mutableStateOf(false) }
 
-    // Dispara a ativação da sessão ao entrar na tela e suspensão ao sair
     DisposableEffect(account.id) {
         sessionManager.activate(account.id)
         onDispose {
@@ -37,16 +33,13 @@ fun AccountFocusScreen(
         }
     }
 
-    // Aplica configurações (no momento, a chamada no SessionManager está comentada)
     LaunchedEffect(account.id, config) {
         config?.let { sessionManager.setConfig(account.id, it) }
     }
 
-    // Trata o botão físico "Voltar" do Android
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize()) {
-        // Barra superior (Header)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -59,23 +52,23 @@ fun AccountFocusScreen(
             Text(account.label, style = MaterialTheme.typography.titleMedium)
         }
 
-        // Área do Navegador GeckoView com os Logs de Diagnóstico
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 GeckoView(ctx).apply {
                     setSession(session)
-                    Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] View criada e setSession() chamado")
-                    
-                    if (!isLoaded) {
-                        Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] loadUri inicial disparado")
-                        session.loadUri("https://pokeidle.io/")
-                        isLoaded = true
-                    }
+                    Log.d(
+                        "PokeIdleDeck",
+                        "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] GeckoView conectado"
+                    )
+
+                    // This is owned by SessionManager so a recreated Composable
+                    // cannot trigger a second initial navigation.
+                    sessionManager.loadInitialPageIfNeeded(account.id)
                 }
             },
             onRelease = { view ->
-                Log.d("PokeIdleDeck", "[Conta ${account.id}] onRelease: releaseSession() chamado")
+                Log.d("PokeIdleDeck", "[Conta ${account.id}] GeckoView liberado")
                 view.releaseSession()
             }
         )
