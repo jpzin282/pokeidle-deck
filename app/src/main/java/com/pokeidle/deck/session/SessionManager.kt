@@ -212,39 +212,58 @@ class SessionManager(
         memoryPreferences.edit().putBoolean(KEY_MEMORY_SAVER, enabled).apply()
         _memorySaverEnabled.value = enabled
         logLifecycle(focusedAccountId ?: -1L, null, "setMemorySaverEnabled($enabled)")
+        val nextStates = _states.value.toMutableMap()
         sessions.forEach { (id, session) ->
             if (id != focusedAccountId) {
                 // Inactive GeckoSessions flush state and significantly reduce their
                 // memory footprint, but page JavaScript is paused. This is opt-in.
+                // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
-                session.setFocused(false)
-                _states.update { it + (id to if (enabled) SessionState.Suspended else SessionState.Background) }
+                nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
             }
         }
+        if (nextStates != _states.value) _states.value = nextStates
     }
 
     @Synchronized
     fun activate(accountId: Long) {
+        val previousFocusedAccountId = focusedAccountId
         focusedAccountId = accountId
         logLifecycle(accountId, sessions[accountId], "activate(): início; state=${_states.value[accountId]}")
+
+        // Apply only real activity transitions. Repeated setActive calls can cross the
+        // GeckoView process boundary; avoid them when our lifecycle state is already correct.
+        val nextStates = _states.value.toMutableMap()
         sessions.forEach { (id, session) ->
             if (id != accountId) {
                 val keepRunning = !_memorySaverEnabled.value
+                val currentState = nextStates[id]
+                val currentlyActive = currentState == SessionState.Active ||
+                    currentState == SessionState.Background
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
-                session.setActive(keepRunning)
-                session.setFocused(false)
-                _states.update { it + (id to if (keepRunning) SessionState.Background else SessionState.Suspended) }
+                if (currentlyActive != keepRunning) session.setActive(keepRunning)
+                if (previousFocusedAccountId == id || currentState == SessionState.Active) {
+                    session.setFocused(false)
+                }
+                val targetState = if (keepRunning) SessionState.Background else SessionState.Suspended
+                if (currentState != targetState) nextStates[id] = targetState
             }
         }
 
         sessions[accountId]?.let { session ->
+            val currentState = nextStates[accountId]
             logLifecycle(accountId, session, "activate(): antes; isOpen=${session.isOpen()}")
-            session.setActive(true)
-            session.setFocused(true)
-            logLifecycle(accountId, session, "activate(): setActive(true) e setFocused(true) enviados")
+            if (currentState != SessionState.Active && currentState != SessionState.Background) {
+                session.setActive(true)
+            }
+            if (previousFocusedAccountId != accountId || currentState != SessionState.Active) {
+                session.setFocused(true)
+            }
+            logLifecycle(accountId, session, "activate(): estado ativo e foco aplicados quando necessário")
         } ?: logLifecycle(accountId, null, "activate(): sessão ainda não existe")
 
-        _states.update { it + (accountId to SessionState.Active) }
+        nextStates[accountId] = SessionState.Active
+        if (nextStates != _states.value) _states.value = nextStates
         logLifecycle(accountId, sessions[accountId], "activate(): fim; state=${_states.value[accountId]}")
     }
 
@@ -253,15 +272,23 @@ class SessionManager(
         val session = sessions[accountId]
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
         val keepRunning = !_memorySaverEnabled.value
+        val currentState = _states.value[accountId]
         session?.let {
             logLifecycle(accountId, it, "suspend(): active=$keepRunning; isOpen=${it.isOpen()}")
-            it.setActive(keepRunning)
-            it.setFocused(false)
+            val currentlyActive = currentState == SessionState.Active ||
+                currentState == SessionState.Background
+            if (currentlyActive != keepRunning) it.setActive(keepRunning)
+            if (focusedAccountId == accountId || currentState == SessionState.Active) {
+                it.setFocused(false)
+            }
             logLifecycle(accountId, it, "suspend(): estado de segundo plano aplicado")
         }
         if (focusedAccountId == accountId) focusedAccountId = null
-        if (session != null && _states.value[accountId] !is SessionState.Error) {
-            _states.update { it + (accountId to if (keepRunning) SessionState.Background else SessionState.Suspended) }
+        if (session != null && currentState !is SessionState.Error) {
+            val targetState = if (keepRunning) SessionState.Background else SessionState.Suspended
+            if (currentState != targetState) {
+                _states.update { it + (accountId to targetState) }
+            }
         }
         logLifecycle(accountId, session, "suspend(): fim; state=${_states.value[accountId]}")
     }

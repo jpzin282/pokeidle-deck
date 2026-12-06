@@ -61,15 +61,11 @@ class DeckViewModel(
         if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): início")
         repo.config(accountId).let { sessionManager.setConfig(accountId, it) }
         _focused.value = accountId
-        if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): chamando activate()")
-        sessionManager.activate(accountId)
     }
 
     fun unfocus() {
-        _focused.value?.let { accountId ->
-            if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.unfocus($accountId): chamando suspend()")
-            sessionManager.suspend(accountId)
-        }
+        // AccountFocusScreen owns the session lifecycle through DisposableEffect.
+        // Avoid applying suspend() here and again from onDispose.
         _focused.value = null
     }
 
