@@ -19,5 +19,5 @@ class AppContainer(private val ctx: Context) {
     val runtime: GeckoRuntime by lazy { GeckoRuntime.create(ctx) }
     val scriptRepo: RemoteScriptRepository by lazy { RemoteScriptRepository(ctx) }
     val configApplier: ConfigApplier by lazy { ConfigApplier() }
-    val sessionManager: SessionManager by lazy { SessionManager(runtime, configApplier) }
+    val sessionManager: SessionManager by lazy { SessionManager(runtime, configApplier, ctx) }
 }
