@@ -16,6 +16,7 @@ import com.pokeidle.deck.session.SessionManager
 import com.pokeidle.deck.session.SessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeckViewModel(
