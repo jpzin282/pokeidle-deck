@@ -25,7 +25,6 @@ fun AccountFocusScreen(
     onBack: () -> Unit
 ) {
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
-    var isLoaded by remember { mutableStateOf(false) }
 
     DisposableEffect(account.id) {
         Log.i(
@@ -71,7 +70,7 @@ fun AccountFocusScreen(
                     Log.i(
                         TAG,
                         "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}; isLoaded=$isLoaded"
+                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}"
                     )
                     setSession(session)
                     Log.i(
@@ -80,19 +79,23 @@ fun AccountFocusScreen(
                             "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
                     )
 
-                    if (!isLoaded) {
+                    if (sessionManager.claimInitialLoad(account.id)) {
                         Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: loadUri inicial"
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
                         )
-                        session.loadUri("https://pokeidle.io/")
-                        isLoaded = true
+                        try {
+                            session.loadUri("https://pokeidle.io/")
+                        } catch (error: Exception) {
+                            sessionManager.resetInitialLoad(account.id)
+                            Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
+                        }
                     } else {
                         Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: loadUri ignorado; isLoaded=true"
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: navegação preservada; não recarregar"
                         )
                     }
                 }
