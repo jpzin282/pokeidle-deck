@@ -2,7 +2,7 @@ name: Build APKs
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, fix/session-lifecycle-stability-2026-12-06 ]
   workflow_dispatch:
 
 jobs:

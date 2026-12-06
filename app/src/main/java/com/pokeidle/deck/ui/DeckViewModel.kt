@@ -31,7 +31,9 @@ class DeckViewModel(private val repo: AccountRepository, val sessionManager: Ses
         viewModelScope.launch { if (repo.accountsOnce().isEmpty()) repeat(4) { i -> repo.create(label = "Conta ${i + 1}") } }
         viewModelScope.launch { _scriptStatus.value = ScriptUpdateStatus.Checking; _scriptStatus.value = scriptRepo.refreshIfNewer() }
     }
-    fun focus(accountId: Long) = viewModelScope.launch { repo.config(accountId).let { sessionManager.setConfig(accountId, it) }; _focused.value = accountId; sessionManager.activate(accountId) }
+    // Session activation is owned by AccountFocusScreen, after getOrCreate()
+    // has guaranteed that the GeckoSession exists.
+    fun focus(accountId: Long) = viewModelScope.launch { repo.config(accountId).let { sessionManager.setConfig(accountId, it) }; _focused.value = accountId }
     fun unfocus() { _focused.value?.let { sessionManager.suspend(it) }; _focused.value = null }
     fun openSettings(accountId: Long) { _settingsFor.value = accountId }
     fun closeSettings() { _settingsFor.value = null }
