@@ -28,7 +28,7 @@ fun AccountFocusScreen(
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
 
     DisposableEffect(account.id) {
-        Log.i(
+        if (BuildConfig.DEBUG) Log.i(
             TAG,
             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                 "[session=${System.identityHashCode(session)}] DisposableEffect: enter"
