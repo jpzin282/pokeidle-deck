@@ -170,6 +170,7 @@ class SessionManager(
         // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
         // A próxima associação deverá carregar a página novamente.
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
 
         if (!session.isOpen()) {
             sessions.remove(accountId)
