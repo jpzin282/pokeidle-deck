@@ -25,19 +25,44 @@ fun setConfig(accountId: Long, config: AccountConfig) {
 }
 
     @Synchronized
-    fun getOrCreate(accountId: Long): GeckoSession {
-        sessions[accountId]?.let { return it }
-        val settings = GeckoSessionSettings.Builder()
-            .contextId("acct-$accountId")
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
-            .suspendMediaWhenInactive(true)
-            .build()
-        val session = GeckoSession(settings)
-        session.progressDelegate = object : GeckoSession.ProgressDelegate {
-    override fun onPageStop(session: GeckoSession, success: Boolean) {
-        // ConfigApplier desativado temporariamente para teste.
+fun getOrCreate(accountId: Long): GeckoSession {
+    sessions[accountId]?.let { 
+        Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(it)}] Recuperada do cache")
+        return it 
     }
+
+    val settings = GeckoSessionSettings.Builder()
+        .contextId("acct-$accountId")
+        .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+        .suspendMediaWhenInactive(true)
+        .build()
+
+    val session = GeckoSession(settings)
+    Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] NOVA sessão criada")
+
+    session.progressDelegate = object : GeckoSession.ProgressDelegate {
+        override fun onPageStart(session: GeckoSession, url: String) {
+            Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] onPageStart: $url")
         }
+
+        override fun onPageStop(session: GeckoSession, success: Boolean) {
+            Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] onPageStop: success=$success")
+            if (success) {
+                // configs[accountId]?.let { configApplier.apply(session, it) }
+            }
+        }
+
+        override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+            Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] onSessionStateChange: histórico com ${sessionState.size} itens")
+        }
+    }
+
+    session.open(runtime)
+    sessions[accountId] = session
+    Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] open() e armazenada")
+    _states.update { it + (accountId to SessionState.Suspended) }
+    return session
+}
         
         session.open(runtime)
         sessions[accountId] = session
