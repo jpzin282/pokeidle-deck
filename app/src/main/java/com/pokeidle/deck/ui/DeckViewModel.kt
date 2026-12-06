@@ -25,6 +25,7 @@ class DeckViewModel(
     val accounts: StateFlow<List<Account>> =
         repo.observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val sessionStates: StateFlow<Map<Long, SessionState>> = sessionManager.states
+    val memorySaverEnabled: StateFlow<Boolean> = sessionManager.memorySaverEnabled
 
     private val _focused = MutableStateFlow<Long?>(null)
     val focused: StateFlow<Long?> = _focused.asStateFlow()
@@ -69,6 +70,8 @@ class DeckViewModel(
         }
         _focused.value = null
     }
+
+    fun setMemorySaverEnabled(enabled: Boolean) = sessionManager.setMemorySaverEnabled(enabled)
 
     fun openSettings(accountId: Long) {
         _settingsFor.value = accountId
