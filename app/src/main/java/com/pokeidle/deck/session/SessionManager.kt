@@ -34,11 +34,9 @@ fun setConfig(accountId: Long, config: AccountConfig) {
         val session = GeckoSession(settings)
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
     override fun onPageStop(session: GeckoSession, success: Boolean) {
-        if (success) {
-            // ConfigApplier desativado temporariamente para teste.
-            // configs[accountId]?.let { configApplier.apply(session, it) }
-        }
+        // ConfigApplier desativado temporariamente para teste.
     }
+        }
         }
         session.open(runtime)
         sessions[accountId] = session
