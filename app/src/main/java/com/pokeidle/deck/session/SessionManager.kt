@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import android.util.Log
 
 class SessionManager(private val runtime: GeckoRuntime, private val configApplier: ConfigApplier) {
 
