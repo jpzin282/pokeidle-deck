@@ -37,7 +37,7 @@ fun setConfig(accountId: Long, config: AccountConfig) {
         // ConfigApplier desativado temporariamente para teste.
     }
         }
-        }
+        
         session.open(runtime)
         sessions[accountId] = session
         _states.update { it + (accountId to SessionState.Suspended) }
