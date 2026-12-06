@@ -92,6 +92,14 @@ class SessionManager(
             override fun onPageStart(session: GeckoSession, url: String) {
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
+                // Keep background game tabs eligible for process retention when JS must continue.
+                session.setPriorityHint(
+                    if (accountId == focusedAccountId || !_memorySaverEnabled.value) {
+                        GeckoSession.PRIORITY_HIGH
+                    } else {
+                        GeckoSession.PRIORITY_DEFAULT
+                    }
+                )
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
@@ -219,6 +227,9 @@ class SessionManager(
                 // memory footprint, but page JavaScript is paused. This is opt-in.
                 // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
+                session.setPriorityHint(
+                    if (enabled) GeckoSession.PRIORITY_DEFAULT else GeckoSession.PRIORITY_HIGH
+                )
                 nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
             }
         }
@@ -242,6 +253,9 @@ class SessionManager(
                     currentState == SessionState.Background
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
                 if (currentlyActive != keepRunning) session.setActive(keepRunning)
+                session.setPriorityHint(
+                    if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+                )
                 if (previousFocusedAccountId == id || currentState == SessionState.Active) {
                     session.setFocused(false)
                 }
@@ -259,7 +273,8 @@ class SessionManager(
             if (previousFocusedAccountId != accountId || currentState != SessionState.Active) {
                 session.setFocused(true)
             }
-            logLifecycle(accountId, session, "activate(): estado ativo e foco aplicados quando necessário")
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            logLifecycle(accountId, session, "activate(): estado ativo, foco e prioridade alta aplicados quando necessário")
         } ?: logLifecycle(accountId, null, "activate(): sessão ainda não existe")
 
         nextStates[accountId] = SessionState.Active
@@ -278,6 +293,9 @@ class SessionManager(
             val currentlyActive = currentState == SessionState.Active ||
                 currentState == SessionState.Background
             if (currentlyActive != keepRunning) it.setActive(keepRunning)
+            it.setPriorityHint(
+                if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+            )
             if (focusedAccountId == accountId || currentState == SessionState.Active) {
                 it.setFocused(false)
             }
