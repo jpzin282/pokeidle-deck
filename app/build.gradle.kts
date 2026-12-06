@@ -27,6 +27,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep experimental test installs isolated from the existing debug and release apps.
+            applicationIdSuffix = ".bgtest"
+        }
         release {
             isMinifyEnabled = false
             isShrinkResources = false
