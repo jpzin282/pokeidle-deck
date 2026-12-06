@@ -21,7 +21,7 @@ class SessionManager(private val runtime: GeckoRuntime, private val configApplie
     @Synchronized
 fun setConfig(accountId: Long, config: AccountConfig) {
     configs[accountId] = config
-    // configApplier.apply desativado temporariamente para teste.
+    // sessions[accountId]?.let { configApplier.apply(it, config) } // DESATIVADO PARA TESTE
 }
 
     @Synchronized
