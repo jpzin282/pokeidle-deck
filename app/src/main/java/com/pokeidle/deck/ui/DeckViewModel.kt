@@ -2,6 +2,7 @@ package com.pokeidle.deck.ui
 
 import android.os.SystemClock
 import android.util.Log
+import com.pokeidle.deck.BuildConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -57,16 +58,16 @@ class DeckViewModel(
     }
 
     fun focus(accountId: Long) = viewModelScope.launch {
-        Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): início")
+        if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): início")
         repo.config(accountId).let { sessionManager.setConfig(accountId, it) }
         _focused.value = accountId
-        Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): chamando activate()")
+        if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): chamando activate()")
         sessionManager.activate(accountId)
     }
 
     fun unfocus() {
         _focused.value?.let { accountId ->
-            Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.unfocus($accountId): chamando suspend()")
+            if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.unfocus($accountId): chamando suspend()")
             sessionManager.suspend(accountId)
         }
         _focused.value = null
