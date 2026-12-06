@@ -29,7 +29,7 @@ fun AccountTile(account: Account, state: SessionState?, onFocus: () -> Unit, onS
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Text(text = when (state) { is SessionState.Active -> "Ativa"; is SessionState.Suspended -> "Suspensa"; is SessionState.Error -> "Erro: ${state.message}"; else -> "Carregada" }, style = MaterialTheme.typography.bodySmall, color = when (state) { is SessionState.Active -> MaterialTheme.colorScheme.primary; is SessionState.Error -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+            Text(text = when (state) { is SessionState.Active -> "Em foco"; is SessionState.Background -> "Em segundo plano"; is SessionState.Suspended -> "Suspensa"; is SessionState.Error -> "Erro: ${state.message}"; else -> "Carregada" }, style = MaterialTheme.typography.bodySmall, color = when (state) { is SessionState.Active -> MaterialTheme.colorScheme.primary; is SessionState.Error -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
             Spacer(Modifier.weight(1f))
             Button(onClick = onFocus, modifier = Modifier.fillMaxWidth()) { Text("Abrir") }
         }
