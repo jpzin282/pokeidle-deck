@@ -67,15 +67,6 @@ class SessionManager(
                     "PokeIdleDeck",
                     "[Conta $accountId][Sessão ${System.identityHashCode(session)}] onPageStop: success=$success"
                 )
-                if (!success) {
-                    // Permit a retry if the initial navigation failed.
-                    synchronized(this@SessionManager) {
-                        loadedAccounts.remove(accountId)
-                    }
-                    _states.update {
-                        it + (accountId to SessionState.Error("Falha ao carregar a página"))
-                    }
-                }
             }
 
             override fun onSessionStateChange(
