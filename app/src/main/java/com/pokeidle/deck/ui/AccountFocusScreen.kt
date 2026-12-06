@@ -13,6 +13,7 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.session.SessionManager
 import org.mozilla.geckoview.GeckoView
+import android.util.Log
 
 @Composable
 fun AccountFocusScreen(account: Account, config: AccountConfig?, sessionManager: SessionManager, onBack: () -> Unit) {
@@ -36,15 +37,17 @@ fun AccountFocusScreen(account: Account, config: AccountConfig?, sessionManager:
     factory = { ctx -> 
         GeckoView(ctx).apply { 
             setSession(session)
+            Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] View criada e setSession() chamado")
+            
             if (!isLoaded) {
+                Log.d("PokeIdleDeck", "[Conta ${account.id}][Sessão ${System.identityHashCode(session)}] loadUri inicial disparado")
                 session.loadUri("https://pokeidle.io/")
                 isLoaded = true
             }
         } 
     },
     onRelease = { view ->
+        Log.d("PokeIdleDeck", "[Conta ${account.id}] onRelease: releaseSession() chamado")
         view.releaseSession()
     }
 )
-    }
-}
