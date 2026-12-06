@@ -15,7 +15,7 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(account: Account, config: AccountConfig, onSave: (AccountConfig) -> Unit, onBack: () -> Unit, onClearData: () -> Unit) {
+fun SettingsScreen(account: Account, config: AccountConfig, memorySaverEnabled: Boolean, onMemorySaverChange: (Boolean) -> Unit, onSave: (AccountConfig) -> Unit, onBack: () -> Unit, onClearData: () -> Unit) {
     var draft by remember(config) { mutableStateOf(config) }
     var confirmClear by remember { mutableStateOf(false) }
     Scaffold(topBar = { TopAppBar(title = { Text("Ajustes — ${account.label}") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar") } }) }) { padding ->
@@ -28,6 +28,13 @@ fun SettingsScreen(account: Account, config: AccountConfig, onSave: (AccountConf
             OutlinedTextField(value = draft.minGold.toString(), onValueChange = { txt -> txt.toIntOrNull()?.let { v -> draft = draft.copy(minGold = v.coerceAtLeast(0)) } }, label = { Text("Ouro mínimo") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))
             SectionHeader("Desempenho")
+            SwitchRow("Economia de memória (pausar contas em segundo plano)", memorySaverEnabled, onMemorySaverChange)
+            Text(
+                "Quando ativada, contas fora de foco ficam inativas no GeckoView para reduzir o uso de RAM. O JavaScript do jogo e o farming dessas contas ficam pausados até você abri-las novamente. Desativada, as contas continuam executando em segundo plano.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
             SwitchRow("Modo ULTRA", draft.ultraMode) { draft = draft.copy(ultraMode = it) }
             SwitchRow("Reduzir animações", draft.reduceAnimations) { draft = draft.copy(reduceAnimations = it) }
             Spacer(Modifier.height(24.dp))
