@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.pokeidle.deck"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.pokeidle.deck"
