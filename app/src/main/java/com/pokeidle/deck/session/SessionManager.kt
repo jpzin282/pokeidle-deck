@@ -63,12 +63,7 @@ fun getOrCreate(accountId: Long): GeckoSession {
     _states.update { it + (accountId to SessionState.Suspended) }
     return session
 }
-        
-        session.open(runtime)
-        sessions[accountId] = session
-        _states.update { it + (accountId to SessionState.Suspended) }
-        return session
-    }
+
 
     @Synchronized
 fun activate(accountId: Long) {
