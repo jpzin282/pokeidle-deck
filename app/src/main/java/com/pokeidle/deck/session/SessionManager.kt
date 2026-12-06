@@ -1,5 +1,6 @@
 package com.pokeidle.deck.session
 
+import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -15,10 +16,15 @@ import org.mozilla.geckoview.GeckoSessionSettings
 
 class SessionManager(
     private val runtime: GeckoRuntime,
-    private val configApplier: ConfigApplier
+    private val configApplier: ConfigApplier,
+    context: Context
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
+    private val memoryPreferences = context.getSharedPreferences("memory_policy", Context.MODE_PRIVATE)
+    private val _memorySaverEnabled = MutableStateFlow(memoryPreferences.getBoolean(KEY_MEMORY_SAVER, false))
+    val memorySaverEnabled: StateFlow<Boolean> = _memorySaverEnabled.asStateFlow()
+    private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
@@ -189,14 +195,33 @@ class SessionManager(
     }
 
     @Synchronized
+    fun setMemorySaverEnabled(enabled: Boolean) {
+        if (_memorySaverEnabled.value == enabled) return
+        memoryPreferences.edit().putBoolean(KEY_MEMORY_SAVER, enabled).apply()
+        _memorySaverEnabled.value = enabled
+        logLifecycle(focusedAccountId ?: -1L, null, "setMemorySaverEnabled($enabled)")
+        sessions.forEach { (id, session) ->
+            if (id != focusedAccountId) {
+                // Inactive GeckoSessions flush state and significantly reduce their
+                // memory footprint, but page JavaScript is paused. This is opt-in.
+                session.setActive(!enabled)
+                session.setFocused(false)
+                _states.update { it + (id to if (enabled) SessionState.Suspended else SessionState.Background) }
+            }
+        }
+    }
+
+    @Synchronized
     fun activate(accountId: Long) {
+        focusedAccountId = accountId
         logLifecycle(accountId, sessions[accountId], "activate(): início; state=${_states.value[accountId]}")
         sessions.forEach { (id, session) ->
             if (id != accountId) {
-                logLifecycle(id, session, "activate($accountId): mantendo sessão ativa e removendo foco; isOpen=${session.isOpen()}")
-                session.setActive(true)
+                val keepRunning = !_memorySaverEnabled.value
+                logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
+                session.setActive(keepRunning)
                 session.setFocused(false)
-                _states.update { it + (id to SessionState.Background) }
+                _states.update { it + (id to if (keepRunning) SessionState.Background else SessionState.Suspended) }
             }
         }
 
@@ -215,14 +240,16 @@ class SessionManager(
     fun suspend(accountId: Long) {
         val session = sessions[accountId]
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
+        val keepRunning = !_memorySaverEnabled.value
         session?.let {
-            logLifecycle(accountId, it, "suspend(): mantendo execução em segundo plano; isOpen=${it.isOpen()}")
-            it.setActive(true)
+            logLifecycle(accountId, it, "suspend(): active=$keepRunning; isOpen=${it.isOpen()}")
+            it.setActive(keepRunning)
             it.setFocused(false)
-            logLifecycle(accountId, it, "suspend(): setActive(true) e setFocused(false) enviados")
+            logLifecycle(accountId, it, "suspend(): estado de segundo plano aplicado")
         }
+        if (focusedAccountId == accountId) focusedAccountId = null
         if (session != null && _states.value[accountId] !is SessionState.Error) {
-            _states.update { it + (accountId to SessionState.Background) }
+            _states.update { it + (accountId to if (keepRunning) SessionState.Background else SessionState.Suspended) }
         }
         logLifecycle(accountId, session, "suspend(): fim; state=${_states.value[accountId]}")
     }
@@ -250,5 +277,6 @@ class SessionManager(
 
     private companion object {
         const val TAG = "PokeIdleDeck"
+        const val KEY_MEMORY_SAVER = "pause_background_sessions"
     }
 }
