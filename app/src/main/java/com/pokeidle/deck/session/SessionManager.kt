@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import com.pokeidle.deck.BuildConfig
 import com.pokeidle.deck.config.ConfigApplier
 import com.pokeidle.deck.data.AccountConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,10 +28,12 @@ class SessionManager(
     private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
+    private val initialLoadPending = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
+        if (!BuildConfig.DEBUG) return
         val sessionId = session?.let { System.identityHashCode(it).toString() } ?: "none"
         Log.i(
             TAG,
@@ -64,6 +67,7 @@ class SessionManager(
             // da conta permanecem intactos para a nova GeckoSession.
             sessions.remove(accountId)
             initialLoadRequested.remove(accountId)
+            initialLoadPending.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
@@ -80,6 +84,7 @@ class SessionManager(
             .build()
 
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         val session = GeckoSession(settings)
         logLifecycle(accountId, session, "getOrCreate(): nova sessão criada; isOpen=${session.isOpen()}")
 
@@ -91,6 +96,10 @@ class SessionManager(
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 logLifecycle(accountId, session, "onPageStop(): success=$success")
+                if (initialLoadPending.remove(accountId) && !success) {
+                    initialLoadRequested.remove(accountId)
+                    Log.w(TAG, "Falha no carregamento inicial da conta $accountId; nova tentativa permitida")
+                }
                 if (success) {
                     // configs[accountId]?.let { configApplier.apply(session, it) }
                 }
@@ -183,6 +192,7 @@ class SessionManager(
     @Synchronized
     fun claimInitialLoad(accountId: Long): Boolean {
         val claimed = initialLoadRequested.add(accountId)
+        if (claimed) initialLoadPending.add(accountId)
         logLifecycle(accountId, sessions[accountId], "claimInitialLoad(): claimed=$claimed")
         return claimed
     }
@@ -191,6 +201,7 @@ class SessionManager(
     @Synchronized
     fun resetInitialLoad(accountId: Long) {
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         logLifecycle(accountId, sessions[accountId], "resetInitialLoad(): solicitação inicial liberada")
     }
 
@@ -260,6 +271,7 @@ class SessionManager(
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
         session?.close()
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }
@@ -268,9 +280,11 @@ class SessionManager(
     fun clearSessionData(accountId: Long) {
         val contextId = "acct-$accountId"
         logLifecycle(accountId, sessions[accountId], "clearSessionData(): limpando contexto $contextId")
-        runtime.storageController.clearDataForSessionContext(contextId)
+        // Close the GeckoSession before deleting its storage context.
         sessions.remove(accountId)?.close()
+        runtime.storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }
