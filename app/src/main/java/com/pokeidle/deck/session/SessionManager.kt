@@ -169,8 +169,10 @@ class SessionManager(
         logLifecycle(accountId, sessions[accountId], "activate(): início; state=${_states.value[accountId]}")
         sessions.forEach { (id, session) ->
             if (id != accountId) {
-                logLifecycle(id, session, "activate($accountId): desfocando outra sessão; isOpen=${session.isOpen()}")
+                logLifecycle(id, session, "activate($accountId): mantendo sessão ativa e removendo foco; isOpen=${session.isOpen()}")
+                session.setActive(true)
                 session.setFocused(false)
+                _states.update { it + (id to SessionState.Background) }
             }
         }
 
@@ -190,13 +192,13 @@ class SessionManager(
         val session = sessions[accountId]
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
         session?.let {
-            logLifecycle(accountId, it, "suspend(): antes; isOpen=${it.isOpen()}")
+            logLifecycle(accountId, it, "suspend(): mantendo execução em segundo plano; isOpen=${it.isOpen()}")
+            it.setActive(true)
             it.setFocused(false)
-            it.setActive(false)
-            logLifecycle(accountId, it, "suspend(): setFocused(false) e setActive(false) enviados")
+            logLifecycle(accountId, it, "suspend(): setActive(true) e setFocused(false) enviados")
         }
-        if (_states.value[accountId] is SessionState.Active) {
-            _states.update { it + (accountId to SessionState.Suspended) }
+        if (session != null && _states.value[accountId] !is SessionState.Error) {
+            _states.update { it + (accountId to SessionState.Background) }
         }
         logLifecycle(accountId, session, "suspend(): fim; state=${_states.value[accountId]}")
     }
