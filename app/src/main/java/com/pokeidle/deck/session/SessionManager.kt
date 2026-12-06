@@ -68,7 +68,8 @@ class SessionManager(
 
         val settings = GeckoSessionSettings.Builder()
             .contextId("acct-$accountId")
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+            // Experimento: solicitar a versão móvel do site para comparar carga e fluidez.
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .suspendMediaWhenInactive(true)
             .build()
 
