@@ -73,31 +73,26 @@ fun getOrCreate(accountId: Long): GeckoSession {
     @Synchronized
 fun activate(accountId: Long) {
     sessions.forEach { (id, session) ->
-        if (id != accountId) {
-            session.setFocused(false)
-        }
+        if (id != accountId) session.setFocused(false)
     }
-
-    sessions[accountId]?.let {
-        it.setActive(true)
-        it.setFocused(true)
+    
+    sessions[accountId]?.let { session ->
+        session.setActive(true)
+        session.setFocused(true)
+        Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] activate(): setActive(true) e setFocused(true)")
     }
-
-    _states.update {
-        it + (accountId to SessionState.Active)
-    }
+    _states.update { it + (accountId to SessionState.Active) }
 }
-    @Synchronized
-fun suspend(accountId: Long) {
-    sessions[accountId]?.let {
-        it.setFocused(false)
-        it.setActive(false)
-    }
 
+@Synchronized
+fun suspend(accountId: Long) {
+    sessions[accountId]?.let { session ->
+        session.setFocused(false)
+        session.setActive(false)
+        Log.d("PokeIdleDeck", "[Conta $accountId][Sessão ${System.identityHashCode(session)}] suspend(): setActive(false) e setFocused(false)")
+    }
     if (_states.value[accountId] is SessionState.Active) {
-        _states.update {
-            it + (accountId to SessionState.Suspended)
-        }
+        _states.update { it + (accountId to SessionState.Suspended) }
     }
 }
     @Synchronized fun close(accountId: Long) { sessions.remove(accountId)?.close(); _states.update { it + (accountId to SessionState.Loaded) } }
