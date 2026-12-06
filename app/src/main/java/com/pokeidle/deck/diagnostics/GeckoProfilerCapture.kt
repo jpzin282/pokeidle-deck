@@ -44,6 +44,12 @@ object GeckoProfilerCapture {
                     .onSuccess { result ->
                         result.accept(
                             { compressedProfile ->
+                                val profileBytes = compressedProfile
+                                if (profileBytes == null) {
+                                    capturing.set(false)
+                                    Toast.makeText(appContext, "O profiler não retornou dados.", Toast.LENGTH_LONG).show()
+                                    return@accept
+                                }
                                 Thread({
                                     runCatching {
                                         val directory = File(appContext.cacheDir, "profiles").apply { mkdirs() }
@@ -51,7 +57,7 @@ object GeckoProfilerCapture {
                                             directory,
                                             "pokeidle-gecko-profile-${System.currentTimeMillis()}.json.gz"
                                         )
-                                        profile.writeBytes(compressedProfile)
+                                        profile.writeBytes(profileBytes)
                                         val uri = FileProvider.getUriForFile(
                                             appContext,
                                             "${appContext.packageName}.fileprovider",
@@ -79,7 +85,7 @@ object GeckoProfilerCapture {
                                         mainHandler.post {
                                             Toast.makeText(
                                                 appContext,
-                                                "Falha ao salvar perfil: ${error.message}",
+                                                "Falha ao salvar perfil: ${error?.message ?: "erro desconhecido"}",
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         }
