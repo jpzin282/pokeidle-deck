@@ -69,7 +69,9 @@ class SessionManager(
                 )
                 if (!success) {
                     // Permit a retry if the initial navigation failed.
-                    loadedAccounts.remove(accountId)
+                    synchronized(this@SessionManager) {
+                        loadedAccounts.remove(accountId)
+                    }
                     _states.update {
                         it + (accountId to SessionState.Error("Falha ao carregar a página"))
                     }
