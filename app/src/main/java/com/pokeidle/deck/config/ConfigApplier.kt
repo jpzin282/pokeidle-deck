@@ -60,17 +60,38 @@ class ConfigApplier {
                 };
 
                 if (!state) {
-                  state = { original: localStorage.getItem(pref), changed: !current };
-                  localStorage.setItem(marker, JSON.stringify(state));
+                  state = {
+                    original: localStorage.getItem(pref),
+                    changed: !current,
+                    token: String(Date.now()) + ':' + Math.random().toString(36).slice(2),
+                    pending: false
+                  };
                 }
                 if (!state.changed || current) {
+                  localStorage.setItem(marker, JSON.stringify(state));
                   report(current ? 'already-on' : 'unchanged');
                   return;
                 }
+                if (state.pending) return;
+
+                state.pending = true;
+                if (!state.token) state.token = String(Date.now()) + ':' + Math.random().toString(36).slice(2);
+                var token = state.token;
+                localStorage.setItem(marker, JSON.stringify(state));
 
                 var tries = 0;
                 var openedSettings = false;
                 var activate = function() {
+                  var latest = null;
+                  try { latest = JSON.parse(localStorage.getItem(marker) || 'null'); } catch (_) {}
+                  if (!latest || latest.token !== token || !latest.changed) return;
+                  if (localStorage.getItem(pref) === '1') {
+                    latest.pending = false;
+                    localStorage.setItem(marker, JSON.stringify(latest));
+                    report('already-on');
+                    return;
+                  }
+
                   var scene = document.getElementById('cena-sessao');
                   var onboarding = document.getElementById('onboarding');
                   var starter = document.getElementById('starter');
@@ -79,6 +100,8 @@ class ConfigApplier {
                     (!starter || starter.classList.contains('hidden'));
                   if (!ready) {
                     if (tries++ < 300) { setTimeout(activate, 100); return; }
+                    latest.pending = false;
+                    localStorage.setItem(marker, JSON.stringify(latest));
                     report('not-ready');
                     return;
                   }
@@ -93,14 +116,29 @@ class ConfigApplier {
                   }
                   if (!control) {
                     if (tries++ < 100) { setTimeout(activate, 50); return; }
+                    latest.pending = false;
+                    localStorage.setItem(marker, JSON.stringify(latest));
                     report('control-not-found');
                     return;
                   }
 
                   if (localStorage.getItem(pref) !== '1') control.click();
                   setTimeout(function() {
-                    report(localStorage.getItem(pref) === '1' &&
-                      document.getElementById('ultra-sair') ? 'enabled' : 'enable-pending');
+                    var currentState = null;
+                    try { currentState = JSON.parse(localStorage.getItem(marker) || 'null'); } catch (_) {}
+                    if (!currentState || currentState.token !== token) return;
+                    currentState.pending = false;
+                    var enabled = localStorage.getItem(pref) === '1' &&
+                      !!document.getElementById('ultra-sair');
+                    if (!enabled) {
+                      if (currentState.original === null) localStorage.removeItem(pref);
+                      else localStorage.setItem(pref, currentState.original);
+                      localStorage.removeItem(marker);
+                      report('not-ready');
+                    } else {
+                      localStorage.setItem(marker, JSON.stringify(currentState));
+                      report('enabled');
+                    }
                   }, 120);
                 };
                 activate();
