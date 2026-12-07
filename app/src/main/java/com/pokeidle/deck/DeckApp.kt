@@ -2,6 +2,8 @@ package com.pokeidle.deck
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import com.pokeidle.deck.automation.RemoteScriptRepository
 import com.pokeidle.deck.config.ConfigApplier
 import com.pokeidle.deck.data.DeckDatabase
@@ -36,10 +38,30 @@ class DeckApp : Application() {
 class AppContainer(private val ctx: Context) {
     val db: DeckDatabase by lazy { DeckDatabase.get(ctx) }
     val runtime: GeckoRuntime by lazy { GeckoRuntime.create(ctx) }
+
+    /**
+     * Starts Gecko before the first account is opened. The call is intentionally
+     * scheduled after the native UI's first frame by MainActivity so the first
+     * screen can appear before browser-engine startup work begins.
+     */
+    fun warmUpRuntime() {
+        val startedAt = SystemClock.elapsedRealtime()
+        runCatching { runtime }
+            .onSuccess {
+                Log.i(TAG, "Gecko runtime warm-up requested in ${SystemClock.elapsedRealtime() - startedAt} ms")
+            }
+            .onFailure {
+                Log.e(TAG, "Gecko runtime warm-up failed; lazy initialization will retry", it)
+            }
+    }
+
+    private companion object {
+        const val TAG = "PokeIdleDeck"
+    }
     val scriptRepo: RemoteScriptRepository by lazy { RemoteScriptRepository(ctx) }
     val configApplier: ConfigApplier by lazy { ConfigApplier() }
     val diagnostics: PerformanceDiagnostics by lazy { PerformanceDiagnostics(ctx) }
     val sessionManager: SessionManager by lazy {
-        SessionManager(runtime, configApplier, ctx, diagnostics)
+        SessionManager({ runtime }, configApplier, ctx, diagnostics)
     }
 }

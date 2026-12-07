@@ -13,8 +13,8 @@ android {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-auto-ultra-background"
+        versionCode = 4
+        versionName = "0.4.0-browser-performance"
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -29,7 +29,7 @@ android {
     buildTypes {
         debug {
             // Keep experimental test installs isolated from the existing debug and release apps.
-            applicationIdSuffix = ".autoultra.bgtest"
+            applicationIdSuffix = ".browserperf.bgtest"
         }
         release {
             isMinifyEnabled = true
@@ -40,7 +40,7 @@ android {
             )
             signingConfig = signingConfigs.getByName("debug")
             // Install diagnostics beside the existing .release app; preserve its data.
-            applicationIdSuffix = ".autoultra"
+            applicationIdSuffix = ".browserperf"
         }
     }
 

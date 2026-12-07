@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.activity.ComponentActivity
@@ -56,6 +57,16 @@ class MainActivity : ComponentActivity() {
                     sessionManager = app.container.sessionManager,
                     diagnostics = diagnostics
                 )
+            }
+        }
+
+        // Wait through one Choreographer frame before initializing Gecko.
+        // This gives Compose a chance to present the native shell first, then starts
+        // the engine before the user is likely to open the first account.
+        val choreographer = Choreographer.getInstance()
+        choreographer.postFrameCallback {
+            choreographer.postFrameCallback {
+                app.container.warmUpRuntime()
             }
         }
     }

@@ -60,7 +60,8 @@ class DeckViewModel(
 
     fun focus(accountId: Long) = viewModelScope.launch {
         if (BuildConfig.DEBUG) Log.i(TAG, "[t=${SystemClock.elapsedRealtime()}ms] ViewModel.focus($accountId): início")
-        repo.config(accountId).let { sessionManager.setConfig(accountId, it) }
+        // AccountFocusScreen applies the observed config once it is available.
+        // Keeping config application here duplicated the LaunchedEffect work on focus.
         _focused.value = accountId
     }
 
