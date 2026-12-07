@@ -25,6 +25,8 @@ class SessionManager(
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
     private val pageLoadedAccounts = mutableSetOf<Long>()
+    // Last requested native Ultra state; avoids reinjecting the same script on every tab switch.
+    private val backgroundUltraRequested = mutableMapOf<Long, Boolean>()
     private val memoryPreferences = context.getSharedPreferences("memory_policy", Context.MODE_PRIVATE)
     private val performancePreferences = context.getSharedPreferences("performance_policy", Context.MODE_PRIVATE)
     private val _memorySaverEnabled = MutableStateFlow(memoryPreferences.getBoolean(KEY_MEMORY_SAVER, false))
@@ -52,8 +54,13 @@ class SessionManager(
 
     @Synchronized
     fun setConfig(accountId: Long, config: AccountConfig) {
+        val previous = configs[accountId]
         configs[accountId] = config
         val session = sessions[accountId]
+        if (previous == config) {
+            diagnostics.recordEvent("account_config_apply_skipped", accountId, "reason=unchanged")
+            return
+        }
         logLifecycle(accountId, session, "setConfig(): pageLoaded=${pageLoadedAccounts.contains(accountId)}")
         if (session != null && pageLoadedAccounts.contains(accountId)) {
             configApplier.apply(session, config)
@@ -79,6 +86,7 @@ class SessionManager(
             // da conta permanecem intactos para a nova GeckoSession.
             sessions.remove(accountId)
             pageLoadedAccounts.remove(accountId)
+            backgroundUltraRequested.remove(accountId)
             initialLoadRequested.remove(accountId)
             initialLoadPending.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
@@ -107,6 +115,7 @@ class SessionManager(
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
                 pageLoadedAccounts.remove(accountId)
+                backgroundUltraRequested.remove(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
                 // Keep background game tabs eligible for process retention when JS must continue.
                 session.setPriorityHint(
@@ -216,6 +225,7 @@ class SessionManager(
         // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
         // A próxima associação deverá carregar a página novamente.
         pageLoadedAccounts.remove(accountId)
+        backgroundUltraRequested.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
 
@@ -297,8 +307,17 @@ class SessionManager(
         enabled: Boolean,
         source: String
     ) {
+        if (backgroundUltraRequested[accountId] == enabled) {
+            diagnostics.recordEvent(
+                "background_ultra_request_skipped",
+                accountId,
+                "enabled=$enabled source=$source reason=unchanged"
+            )
+            return
+        }
         runCatching { configApplier.setBackgroundUltra(session, enabled) }
             .onSuccess {
+                backgroundUltraRequested[accountId] = enabled
                 diagnostics.recordEvent(
                     "background_ultra_requested",
                     accountId,
@@ -306,6 +325,7 @@ class SessionManager(
                 )
             }
             .onFailure {
+                backgroundUltraRequested.remove(accountId)
                 diagnostics.recordEvent(
                     "background_ultra_request_failed",
                     accountId,
@@ -407,6 +427,7 @@ class SessionManager(
         diagnostics.recordEvent("session_close", accountId)
         session?.close()
         pageLoadedAccounts.remove(accountId)
+        backgroundUltraRequested.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         configs.remove(accountId)
@@ -420,6 +441,7 @@ class SessionManager(
         // Close the GeckoSession before deleting its storage context.
         sessions.remove(accountId)?.close()
         pageLoadedAccounts.remove(accountId)
+        backgroundUltraRequested.remove(accountId)
         runtime.storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
