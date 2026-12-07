@@ -17,7 +17,9 @@ class ConfigApplier {
      * per-account choice is restored when the account returns to the foreground.
      */
     fun setBackgroundUltra(session: GeckoSession, enabled: Boolean) {
-        val script = if (enabled) BACKGROUND_ULTRA_ENABLE_JS else BACKGROUND_ULTRA_RESTORE_JS
+        val script = (if (enabled) BACKGROUND_ULTRA_ENABLE_JS else BACKGROUND_ULTRA_RESTORE_JS)
+            .trimIndent()
+            .replace("\\n", " ")
         session.loadUri("javascript:$script")
     }
 
