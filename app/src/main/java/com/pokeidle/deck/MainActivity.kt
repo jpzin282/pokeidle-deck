@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.View
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.activity.ComponentActivity
@@ -56,6 +57,15 @@ class MainActivity : ComponentActivity() {
                     sessionManager = app.container.sessionManager,
                     diagnostics = diagnostics
                 )
+            }
+        }
+
+        // Let the first native frame reach the screen before initializing Gecko.
+        // This moves cold-engine startup off the first account tap without blocking
+        // Application.onCreate or the initial Compose composition.
+        window.decorView.post {
+            window.decorView.postOnAnimation {
+                app.container.warmUpRuntime()
             }
         }
     }
