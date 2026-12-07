@@ -15,6 +15,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.pokeidle.deck.session.GeckoRuntimeFactory
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.ProfilerController
@@ -427,6 +428,13 @@ class PerformanceDiagnostics(context: Context) {
             .put("frame_count", frames.size)
             .put("event_count", events.size)
             .put("gecko_profile_included", profileIncluded)
+            .put("gecko_runtime_profile", GeckoRuntimeFactory.PROFILE_NAME)
+            .put("gecko_fission_enabled", GeckoRuntimeFactory.FISSION_ENABLED)
+            .put("gecko_content_process_limit_pref", GeckoRuntimeFactory.CONTENT_PROCESS_LIMIT)
+            .put("gecko_app_zygote_enabled", GeckoRuntimeFactory.APP_ZYGOTE_ENABLED)
+            .put("gecko_isolated_process_enabled", true)
+            .put("gecko_anti_tracking_profile", GeckoRuntimeFactory.ANTI_TRACKING_PROFILE)
+            .put("gecko_config_file", "files/geckoview-performance.yaml")
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
             .put("input_latency_note", "touch_to_app_window_frame_callback_ms uses only the latest pending touch and the next app-window FrameMetrics callback within 1000 ms; it is a coarse host-window proxy, not a Gecko compositor presentation timestamp or end-to-end input latency.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
