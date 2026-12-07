@@ -4,7 +4,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
-import android.view.View
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.activity.ComponentActivity
