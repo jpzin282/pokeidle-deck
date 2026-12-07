@@ -75,7 +75,7 @@ The Mozilla GeckoView architecture documentation describes:
 
 Mozilla's Android performance notes also warn that remote debugging can seriously degrade performance. Diagnostic captures must therefore distinguish normal runtime performance from profiling overhead.
 
-This points to several app-side areas worth testing: session/view association, thread crossings, repeated script injections, runtime startup, profiler overhead and memory-pressure response.
+This points to several app-side areas worth testing: session/view association, thread crossings, repeated script injections, runtime startup, profiler overhead and memory-pressure response. Mozilla's Fenix startup overview shows GeckoEngine warm-up as part of browser initialization, with Gecko and GPU thread work continuing afterward; this supports testing an early warm-up but does not prove it reduces total startup time in our app. GeckoView's architecture documentation also explains that some content-originated navigation callbacks synchronously wait for the Android UI thread, so a busy host UI thread can add delay before Gecko continues navigation.
 
 ## Changes already prepared for controlled tests
 
@@ -153,7 +153,8 @@ Do not compare only the host app process. Include every renderer/content process
 - Vivaldi Android tracker/ad blocker: https://help.vivaldi.com/android/android-privacy/android-tracker-and-ad-blocker/
 - Microsoft Edge Sleeping Tabs: https://support.microsoft.com/en-us/edge/learn-about-performance-features-in-microsoft-edge
 - Firefox for Android (Fenix): https://firefox-source-docs.mozilla.org/mobile/android/fenix/Home.html
-- GeckoView architecture: https://firefox-source-docs.mozilla.org/mobile/android/geckoview/contributor/geckoview-architecture.html
+- GeckoView architecture and UI-thread bridging: https://firefox-source-docs.mozilla.org/mobile/android/geckoview/contributor/geckoview-architecture.html
+- Fenix startup performance and Gecko warm-up: https://firefox-source-docs.mozilla.org/mobile/android/fenix/startup-performance.html
 - Mozilla Android performance notes: https://wiki.mozilla.org/Performance/Android
 - Google embedded WebView OAuth policy: https://developers.googleblog.com/upcoming-security-changes-to-googles-oauth-20-authorization-endpoint-in-embedded-webviews/
 - OAuth 2.0 for Native Apps (RFC 8252): https://www.rfc-editor.org/rfc/rfc8252
