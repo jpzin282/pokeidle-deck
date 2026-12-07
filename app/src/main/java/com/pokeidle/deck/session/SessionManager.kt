@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import com.pokeidle.deck.BuildConfig
+import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.config.ConfigApplier
 import com.pokeidle.deck.data.AccountConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,8 @@ import org.mozilla.geckoview.GeckoSessionSettings
 class SessionManager(
     private val runtime: GeckoRuntime,
     private val configApplier: ConfigApplier,
-    context: Context
+    context: Context,
+    private val diagnostics: PerformanceDiagnostics
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
@@ -92,6 +94,7 @@ class SessionManager(
             override fun onPageStart(session: GeckoSession, url: String) {
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
+                diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
                 // Keep background game tabs eligible for process retention when JS must continue.
                 session.setPriorityHint(
                     if (accountId == focusedAccountId || !_memorySaverEnabled.value) {
@@ -128,6 +131,7 @@ class SessionManager(
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) {
                 logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash")
+                diagnostics.recordEvent("gecko_content_crash", accountId)
             }
 
             override fun onKill(session: GeckoSession) {
@@ -136,6 +140,7 @@ class SessionManager(
                     session,
                     "ContentDelegate.onKill(): sessão encerrada pelo sistema/engine; isOpen=${session.isOpen()}"
                 )
+                diagnostics.recordEvent("gecko_content_kill", accountId, "is_open=${session.isOpen()}")
                 invalidateClosedSession(accountId, session, "onKill")
             }
 
@@ -241,6 +246,7 @@ class SessionManager(
         val previousFocusedAccountId = focusedAccountId
         focusedAccountId = accountId
         logLifecycle(accountId, sessions[accountId], "activate(): início; state=${_states.value[accountId]}")
+        diagnostics.recordEvent("session_activate", accountId)
 
         // Apply only real activity transitions. Repeated setActive calls can cross the
         // GeckoView process boundary; avoid them when our lifecycle state is already correct.
@@ -286,6 +292,7 @@ class SessionManager(
     fun suspend(accountId: Long) {
         val session = sessions[accountId]
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
+        diagnostics.recordEvent("session_suspend", accountId)
         val keepRunning = !_memorySaverEnabled.value
         val currentState = _states.value[accountId]
         session?.let {
@@ -315,6 +322,7 @@ class SessionManager(
     fun close(accountId: Long) {
         val session = sessions.remove(accountId)
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
+        diagnostics.recordEvent("session_close", accountId)
         session?.close()
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
