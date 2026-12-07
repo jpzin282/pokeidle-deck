@@ -62,6 +62,6 @@ class AppContainer(private val ctx: Context) {
     val configApplier: ConfigApplier by lazy { ConfigApplier() }
     val diagnostics: PerformanceDiagnostics by lazy { PerformanceDiagnostics(ctx) }
     val sessionManager: SessionManager by lazy {
-        SessionManager(runtime, configApplier, ctx, diagnostics)
+        SessionManager({ runtime }, configApplier, ctx, diagnostics)
     }
 }
