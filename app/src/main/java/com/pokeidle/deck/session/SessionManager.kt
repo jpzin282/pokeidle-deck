@@ -42,6 +42,11 @@ class SessionManager(
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
 
+    // Incremented whenever Gecko reports that a content process has crashed or been killed.
+    // Compose observes this value to replace the dead GeckoSession and its GeckoView.
+    private val _sessionEpochs = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val sessionEpochs: StateFlow<Map<Long, Long>> = _sessionEpochs.asStateFlow()
+
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
         if (!BuildConfig.DEBUG) return
         val sessionId = session?.let { System.identityHashCode(it).toString() } ?: "none"
@@ -177,8 +182,9 @@ class SessionManager(
             }
 
             override fun onCrash(session: GeckoSession) {
-                logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash")
-                diagnostics.recordEvent("gecko_content_crash", accountId)
+                logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash; isOpen=${session.isOpen()}")
+                diagnostics.recordEvent("gecko_content_crash", accountId, "is_open=${session.isOpen()}")
+                invalidateClosedSession(accountId, session, "onCrash")
             }
 
             override fun onKill(session: GeckoSession) {
@@ -217,7 +223,7 @@ class SessionManager(
         session: GeckoSession,
         reason: String
     ) {
-        // Um callback atrasado de uma sessão antiga nunca deve remover uma sessão nova.
+        // Ignore delayed callbacks from an older session after a replacement was created.
         if (sessions[accountId] !== session) {
             logLifecycle(
                 accountId,
@@ -227,28 +233,29 @@ class SessionManager(
             return
         }
 
-        // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
-        // A próxima associação deverá carregar a página novamente.
+        // GeckoView documents that onCrash/onKill leave the GeckoSession closed and unusable.
+        // Remove it unconditionally; isOpen() is not a recovery signal for a terminated content process.
+        val wasOpen = session.isOpen()
+        sessions.remove(accountId)
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
 
-        if (!session.isOpen()) {
-            sessions.remove(accountId)
-            _states.update { it + (accountId to SessionState.Loaded) }
-            logLifecycle(
-                accountId,
-                session,
-                "$reason: referência da sessão fechada removida do cache; dados da conta preservados"
-            )
-        } else {
-            logLifecycle(
-                accountId,
-                session,
-                "$reason: sessão ainda reporta isOpen=true; mantendo referência"
-            )
+        _states.update { it + (accountId to SessionState.Loaded) }
+        _sessionEpochs.update { epochs ->
+            epochs + (accountId to ((epochs[accountId] ?: 0L) + 1L))
         }
+        diagnostics.recordEvent(
+            "gecko_session_replacement_scheduled",
+            accountId,
+            "reason=$reason is_open_at_callback=$wasOpen"
+        )
+        logLifecycle(
+            accountId,
+            session,
+            "$reason: sessão encerrada removida do cache; nova sessão será criada pela UI; isOpen=$wasOpen"
+        )
     }
 
     /** Retorna true somente na primeira associação que precisa iniciar a navegação desta sessão. */
@@ -393,8 +400,12 @@ class SessionManager(
     }
 
     @Synchronized
-    fun suspend(accountId: Long) {
+    fun suspend(accountId: Long, expectedSession: GeckoSession? = null) {
         val session = sessions[accountId]
+        if (expectedSession != null && session !== expectedSession) {
+            diagnostics.recordEvent("session_suspend_skipped", accountId, "reason=session_replaced")
+            return
+        }
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
         diagnostics.recordEvent("session_suspend", accountId)
         val keepRunning = !_memorySaverEnabled.value
