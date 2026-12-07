@@ -76,61 +76,61 @@ fun AccountFocusScreen(
         key(session) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                GeckoView(ctx).apply {
-                    val viewId = System.identityHashCode(this)
-                    setOnTouchListener { _, event ->
-                        diagnostics.recordTouch(account.id, event.actionMasked, event.eventTime)
-                        false
-                    }
-                    if (BuildConfig.DEBUG) Log.i(
-                        TAG,
-                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}"
-                    )
-                    setSession(session)
-                    if (BuildConfig.DEBUG) Log.i(
-                        TAG,
-                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
-                    )
-
-                    if (sessionManager.claimInitialLoad(account.id)) {
+                factory = { ctx ->
+                    GeckoView(ctx).apply {
+                        val viewId = System.identityHashCode(this)
+                        setOnTouchListener { _, event ->
+                            diagnostics.recordTouch(account.id, event.actionMasked, event.eventTime)
+                            false
+                        }
                         if (BuildConfig.DEBUG) Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}"
                         )
-                        try {
-                            session.loadUri("https://pokeidle.io/")
-                        } catch (error: Exception) {
-                            sessionManager.resetInitialLoad(account.id)
-                            Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
-                        }
-                    } else if (BuildConfig.DEBUG) {
-                        Log.i(
+                        setSession(session)
+                        if (BuildConfig.DEBUG) Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: navegação preservada; não recarregar"
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
                         )
+
+                        if (sessionManager.claimInitialLoad(account.id)) {
+                            if (BuildConfig.DEBUG) Log.i(
+                                TAG,
+                                "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                    "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
+                            )
+                            try {
+                                session.loadUri("https://pokeidle.io/")
+                            } catch (error: Exception) {
+                                sessionManager.resetInitialLoad(account.id)
+                                Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
+                            }
+                        } else if (BuildConfig.DEBUG) {
+                            Log.i(
+                                TAG,
+                                "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                    "[session=${System.identityHashCode(session)}][view=$viewId] factory: navegação preservada; não recarregar"
+                            )
+                        }
                     }
+                },
+                onRelease = { view ->
+                    val viewId = System.identityHashCode(view)
+                    if (BuildConfig.DEBUG) Log.i(
+                        TAG,
+                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                            "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: antes de releaseSession"
+                    )
+                    view.setOnTouchListener(null)
+                    val releasedSession = view.releaseSession()
+                    if (BuildConfig.DEBUG) Log.i(
+                        TAG,
+                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                            "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
+                    )
                 }
-            },
-            onRelease = { view ->
-                val viewId = System.identityHashCode(view)
-                if (BuildConfig.DEBUG) Log.i(
-                    TAG,
-                    "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                        "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: antes de releaseSession"
-                )
-                view.setOnTouchListener(null)
-                val releasedSession = view.releaseSession()
-                if (BuildConfig.DEBUG) Log.i(
-                    TAG,
-                    "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                        "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
-                )
-            }
             )
         }
     }
