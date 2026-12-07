@@ -283,6 +283,7 @@ class SessionManager(
         if (_autoBackgroundUltraEnabled.value == enabled) return
         performancePreferences.edit().putBoolean(KEY_AUTO_BACKGROUND_ULTRA, enabled).apply()
         _autoBackgroundUltraEnabled.value = enabled
+        diagnostics.recordEvent("background_ultra_setting_changed", detail="enabled=" + enabled)
         sessions.forEach { (id, session) ->
             if (id != focusedAccountId && pageLoadedAccounts.contains(id) && !_memorySaverEnabled.value) {
                 applyBackgroundUltra(id, session, enabled, "setting_changed")
