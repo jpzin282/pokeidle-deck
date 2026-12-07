@@ -19,6 +19,7 @@ fun DeckRoot(
     val focusedConfig by vm.focusedConfig.collectAsStateWithLifecycle()
     val settingsConfig by vm.settingsConfig.collectAsStateWithLifecycle()
     val memorySaverEnabled by vm.memorySaverEnabled.collectAsStateWithLifecycle()
+    val autoBackgroundUltraEnabled by vm.autoBackgroundUltraEnabled.collectAsStateWithLifecycle()
     val focusedAccount = focused?.let { id -> accounts.find { it.id == id } }
     val settingsAccount = settingsFor?.let { id -> accounts.find { it.id == id } }
 
@@ -27,8 +28,10 @@ fun DeckRoot(
             settingsAccount,
             settingsConfig!!,
             memorySaverEnabled,
+            autoBackgroundUltraEnabled,
             diagnostics,
             { vm.setMemorySaverEnabled(it) },
+            { vm.setAutoBackgroundUltraEnabled(it) },
             { vm.saveConfig(it) },
             { vm.closeSettings() },
             { vm.clearAccountData(settingsAccount.id) }

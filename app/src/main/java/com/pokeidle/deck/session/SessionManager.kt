@@ -26,8 +26,13 @@ class SessionManager(
     private val configs = mutableMapOf<Long, AccountConfig>()
     private val pageLoadedAccounts = mutableSetOf<Long>()
     private val memoryPreferences = context.getSharedPreferences("memory_policy", Context.MODE_PRIVATE)
+    private val performancePreferences = context.getSharedPreferences("performance_policy", Context.MODE_PRIVATE)
     private val _memorySaverEnabled = MutableStateFlow(memoryPreferences.getBoolean(KEY_MEMORY_SAVER, false))
     val memorySaverEnabled: StateFlow<Boolean> = _memorySaverEnabled.asStateFlow()
+    private val _autoBackgroundUltraEnabled = MutableStateFlow(
+        performancePreferences.getBoolean(KEY_AUTO_BACKGROUND_ULTRA, true)
+    )
+    val autoBackgroundUltraEnabled: StateFlow<Boolean> = _autoBackgroundUltraEnabled.asStateFlow()
     private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
@@ -125,6 +130,11 @@ class SessionManager(
                         configApplier.apply(session, config)
                         diagnostics.recordEvent("account_config_apply_requested", accountId, "source=page_stop")
                     }
+                    val shouldUseBackgroundUltra =
+                        accountId != focusedAccountId &&
+                            !_memorySaverEnabled.value &&
+                            _autoBackgroundUltraEnabled.value
+                    applyBackgroundUltra(accountId, session, shouldUseBackgroundUltra, "page_stop")
                 }
             }
 
@@ -141,6 +151,17 @@ class SessionManager(
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                val prefix = BG_ULTRA_TITLE_PREFIX
+                if (title?.startsWith(prefix) == true) {
+                    diagnostics.recordEvent(
+                        "background_ultra_result",
+                        accountId,
+                        title.removePrefix(prefix)
+                    )
+                }
+            }
+
             override fun onCrash(session: GeckoSession) {
                 logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash")
                 diagnostics.recordEvent("gecko_content_crash", accountId)
@@ -249,9 +270,48 @@ class SessionManager(
                     if (enabled) GeckoSession.PRIORITY_DEFAULT else GeckoSession.PRIORITY_HIGH
                 )
                 nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
+                if (!enabled && pageLoadedAccounts.contains(id)) {
+                    applyBackgroundUltra(id, session, _autoBackgroundUltraEnabled.value, "memory_saver_disabled")
+                }
             }
         }
         if (nextStates != _states.value) _states.value = nextStates
+    }
+
+    @Synchronized
+    fun setAutoBackgroundUltraEnabled(enabled: Boolean) {
+        if (_autoBackgroundUltraEnabled.value == enabled) return
+        performancePreferences.edit().putBoolean(KEY_AUTO_BACKGROUND_ULTRA, enabled).apply()
+        _autoBackgroundUltraEnabled.value = enabled
+        diagnostics.recordEvent("background_ultra_setting_changed", detail="enabled=" + enabled)
+        sessions.forEach { (id, session) ->
+            if (id != focusedAccountId && pageLoadedAccounts.contains(id) && !_memorySaverEnabled.value) {
+                applyBackgroundUltra(id, session, enabled, "setting_changed")
+            }
+        }
+    }
+
+    private fun applyBackgroundUltra(
+        accountId: Long,
+        session: GeckoSession,
+        enabled: Boolean,
+        source: String
+    ) {
+        runCatching { configApplier.setBackgroundUltra(session, enabled) }
+            .onSuccess {
+                diagnostics.recordEvent(
+                    "background_ultra_requested",
+                    accountId,
+                    "enabled=" + enabled + " source=" + source
+                )
+            }
+            .onFailure {
+                diagnostics.recordEvent(
+                    "background_ultra_request_failed",
+                    accountId,
+                    "enabled=" + enabled + " source=" + source + " error=" + it.javaClass.simpleName
+                )
+            }
     }
 
     @Synchronized
@@ -278,6 +338,9 @@ class SessionManager(
                 if (previousFocusedAccountId == id || currentState == SessionState.Active) {
                     session.setFocused(false)
                 }
+                if (keepRunning && pageLoadedAccounts.contains(id)) {
+                    applyBackgroundUltra(id, session, _autoBackgroundUltraEnabled.value, "activate_background")
+                }
                 val targetState = if (keepRunning) SessionState.Background else SessionState.Suspended
                 if (currentState != targetState) nextStates[id] = targetState
             }
@@ -293,6 +356,9 @@ class SessionManager(
                 session.setFocused(true)
             }
             session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            if (pageLoadedAccounts.contains(accountId)) {
+                applyBackgroundUltra(accountId, session, false, "activate_foreground")
+            }
             logLifecycle(accountId, session, "activate(): estado ativo, foco e prioridade alta aplicados quando necessário")
         } ?: logLifecycle(accountId, null, "activate(): sessão ainda não existe")
 
@@ -318,6 +384,9 @@ class SessionManager(
             )
             if (focusedAccountId == accountId || currentState == SessionState.Active) {
                 it.setFocused(false)
+            }
+            if (keepRunning && pageLoadedAccounts.contains(accountId)) {
+                applyBackgroundUltra(accountId, it, _autoBackgroundUltraEnabled.value, "suspend")
             }
             logLifecycle(accountId, it, "suspend(): estado de segundo plano aplicado")
         }
@@ -361,5 +430,7 @@ class SessionManager(
     private companion object {
         const val TAG = "PokeIdleDeck"
         const val KEY_MEMORY_SAVER = "pause_background_sessions"
+        const val KEY_AUTO_BACKGROUND_ULTRA = "auto_background_ultra"
+        const val BG_ULTRA_TITLE_PREFIX = "__PIDECK_BG_ULTRA__:"
     }
 }
