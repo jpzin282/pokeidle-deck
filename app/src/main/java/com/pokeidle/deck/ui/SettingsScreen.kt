@@ -23,8 +23,10 @@ fun SettingsScreen(
     account: Account,
     config: AccountConfig,
     memorySaverEnabled: Boolean,
+    autoBackgroundUltraEnabled: Boolean,
     diagnostics: PerformanceDiagnostics,
     onMemorySaverChange: (Boolean) -> Unit,
+    onAutoBackgroundUltraChange: (Boolean) -> Unit,
     onSave: (AccountConfig) -> Unit,
     onBack: () -> Unit,
     onClearData: () -> Unit
@@ -116,8 +118,24 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
-            SwitchRow("Modo ULTRA", draft.ultraMode) { draft = draft.copy(ultraMode = it) }
-            SwitchRow("Reduzir animações", draft.reduceAnimations) { draft = draft.copy(reduceAnimations = it) }
+            SwitchRow(
+                "ULTRA automático nas contas em segundo plano",
+                autoBackgroundUltraEnabled,
+                onAutoBackgroundUltraChange
+            )
+            Text(
+                "Ativa o modo ULTRA nativo do PokeIdle somente nas contas fora de foco e restaura a preferência original ao voltar para a conta. O WebSocket e o estado do jogo continuam sendo processados; mensagens de chat ficam armazenadas e são redesenhadas ao retornar. As atualizações visuais e timers de interface são reduzidos. As automações do servidor continuam ativas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("Efeitos visuais ULTRA (CSS)", draft.ultraMode) { draft = draft.copy(ultraMode = it) }
+            Text(
+                "Reduz animações, sombras e filtros por CSS. É diferente do modo ULTRA nativo do site e não interrompe os timers de animação JavaScript.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SwitchRow("Reduzir animações (CSS)", draft.reduceAnimations) { draft = draft.copy(reduceAnimations = it) }
 
             Spacer(Modifier.height(24.dp))
             SectionHeader("Visualização")
