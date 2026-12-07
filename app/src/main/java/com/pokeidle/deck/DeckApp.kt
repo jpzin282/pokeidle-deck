@@ -42,11 +42,15 @@ class AppContainer(private val ctx: Context) {
     val runtime: GeckoRuntime by lazy {
         val useAppZygote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val settings = GeckoRuntimeSettings.Builder().apply {
-            // Keep Fission and Android isolated content processes enabled. App Zygote
-            // may share preloaded native Gecko libraries across the four content processes.
+            // Keep Gecko's site-isolation feature explicit for the multi-account workload.
+            fissionEnabled(true)
+
+            // App Zygote preloading is a separate process-model experiment on Android 10+.
+            // GeckoView documents that it takes precedence over isolatedProcessEnabled(),
+            // so the effective sandbox/process model must be validated on-device.
             if (useAppZygote) appZygoteProcessEnabled(true)
         }.build()
-        Log.i("PokeIdleDeck", "Gecko App Zygote requested: $useAppZygote")
+        Log.i("PokeIdleDeck", "Gecko App Zygote requested: $useAppZygote; Fission requested: true")
         GeckoRuntime.create(ctx, settings)
     }
 
