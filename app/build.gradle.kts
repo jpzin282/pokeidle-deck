@@ -13,8 +13,8 @@ android {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0-diagnostics"
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -39,7 +39,9 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".release"
+            // Install diagnostics beside the existing .release app; preserve its data.
+            applicationIdSuffix = ".diagnostic"
+            resValue("string", "app_name", "PokeIdle Deck Diagnóstico")
         }
     }
 
