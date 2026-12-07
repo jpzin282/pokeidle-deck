@@ -90,8 +90,9 @@ Do not combine these three experiments and then infer which one helped. Each nee
 
 1. **Idempotent account configuration:** repeated delivery of the same AccountConfig is skipped. This removes duplicate CSS/config application during focus changes and settings persistence.
 2. **Idempotent background Ultra requests:** the app remembers the last requested background Ultra state per session and avoids injecting the same JavaScript repeatedly on every account switch. The state is invalidated on page navigation/session replacement so a new document can receive the request.
-3. **Isolated build identity:** this branch uses version 0.4.0-browser-performance and a distinct application ID suffix so it can be installed beside previous test builds without overwriting their data.
-4. **Research and benchmark plan:** this document records the architecture comparison and test constraints.
+3. **Post-first-frame Gecko warm-up:** MainActivity schedules GeckoRuntime creation after the first native UI frame. This should move cold engine startup before the first account tap without putting it inside Application.onCreate or the initial Compose composition. It shifts work earlier and can increase RAM sooner; it is a startup-latency experiment, not a memory optimization.
+4. **Isolated build identity:** this branch uses version 0.4.0-browser-performance and a distinct application ID suffix so it can be installed beside previous test builds without overwriting their data.
+5. **Research and benchmark plan:** this document records the architecture comparison and test constraints.
 
 These changes reduce redundant host-to-Gecko work. They do not claim to reduce the page's retained JavaScript heap or prove a memory improvement.
 
@@ -110,7 +111,7 @@ For each browser, distinguish cold start from warm start. Reuse comparable logge
 
 For each build:
 1. Force-stop the previous test app and start from a comparable cold state.
-2. Measure app process start, runtime-ready, first page start, first contentful paint and first composite.
+2. Measure app process start, first native frame, Gecko warm-up request duration, first page start, first contentful paint and first composite. The warm-up call returning is not necessarily the same as the Gecko engine becoming fully ready.
 3. Authenticate using the existing supported Google flow. Never change or bypass OAuth for a benchmark.
 4. Load all four accounts, confirm independent cookies/local storage, and wait until all four WebSockets are connected.
 5. Capture 3–5 minutes with Memory Saver disabled; repeat without touching the UI.
