@@ -40,7 +40,7 @@ Chromium's Android process model is adaptive. On Android devices with at least 2
 
 Brave's main differentiator for performance is not a different JavaScript engine: it is Chromium plus native ad/tracker blocking. Its July 2025 Android benchmark on a Pixel 6a (6 GB RAM, Android 13) reported, versus the tested browsers, average reductions of 9% CPU, 4% battery and 14% bandwidth, and 21% faster page loads. Its own results also reported Brave memory 4.6% higher than Chrome because the blocker has a memory cost, while lower than the other tested browsers. These are vendor-run results on a different device and workload; they are not a prediction for Redmi 10 or PokeIdle.
 
-The lesson is to remove unnecessary third-party work early, but to account for the memory cost of the filtering engine itself.
+The lesson is to remove unnecessary third-party work early, but to account for the memory cost of the filtering engine itself. Brave's January 2026 engineering post gives a deeper example: it moved its default filter data into FlatBuffers/zero-copy structures, reporting a 75% reduction in the ad-block engine's own memory use (about 45 MB), plus fewer allocations and faster matching. The transferable lesson is not simply 'add a blocker'; it is to integrate request filtering close to the network layer, use compact immutable rule storage, share rule data, and measure the blocker overhead. A JavaScript content script injected into every tab would not have the same architecture or overhead.
 
 ## Why Android WebView is not automatically the Chrome solution
 
@@ -149,6 +149,7 @@ Do not compare only the host app process. Include every renderer/content process
 - Android WebView startup optimization: https://developer.android.com/develop/ui/views/layout/webapps/optimize-webview-startup
 - Brave Android performance benchmark (vendor-run, Pixel 6a): https://brave.com/blog/brave-android-one-eight-zero-plus-performance/
 - Brave Shields: https://brave.com/shields/
+- Brave adblock engine memory optimization (FlatBuffers, zero-copy rules): https://brave.com/privacy-updates/36-adblock-memory-reduction/
 - Opera built-in ad blocker: https://www.opera.com/features/ad-blocker
 - Vivaldi Android tracker/ad blocker: https://help.vivaldi.com/android/android-privacy/android-tracker-and-ad-blocker/
 - Microsoft Edge Sleeping Tabs: https://support.microsoft.com/en-us/edge/learn-about-performance-features-in-microsoft-edge
