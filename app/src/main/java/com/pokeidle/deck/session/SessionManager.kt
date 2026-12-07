@@ -17,7 +17,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 
 class SessionManager(
-    private val runtime: GeckoRuntime,
+    private val runtimeProvider: () -> GeckoRuntime,
     private val configApplier: ConfigApplier,
     context: Context,
     private val diagnostics: PerformanceDiagnostics
@@ -204,7 +204,7 @@ class SessionManager(
             }
         }
 
-        session.open(runtime)
+        session.open(runtimeProvider())
         sessions[accountId] = session
         logLifecycle(accountId, session, "getOrCreate(): open(runtime) chamado; isOpen=${session.isOpen()}")
         _states.update { it + (accountId to SessionState.Suspended) }
@@ -447,7 +447,7 @@ class SessionManager(
         sessions.remove(accountId)?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
-        runtime.storageController.clearDataForSessionContext(contextId)
+        runtimeProvider().storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         configs.remove(accountId)
