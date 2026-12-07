@@ -122,9 +122,9 @@ class ConfigApplier {
                   var exit = document.getElementById('ultra-sair');
                   if (exit) {
                     exit.click();
-                  } else {
-                    localStorage.setItem(pref, state.original || '0');
                   }
+                  if (state.original === null) localStorage.removeItem(pref);
+                  else localStorage.setItem(pref, state.original);
                 }
                 localStorage.removeItem(marker);
 
