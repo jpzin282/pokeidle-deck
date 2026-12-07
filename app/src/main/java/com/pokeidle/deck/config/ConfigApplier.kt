@@ -44,6 +44,7 @@ class ConfigApplier {
         private const val BACKGROUND_ULTRA_ENABLE_JS = """
             (function(){
               try {
+                if (location.hostname !== 'pokeidle.io' && location.hostname !== 'www.pokeidle.io') return;
                 var pref = 'cfg-ultra';
                 var marker = '__pokeidle_deck_auto_ultra_v1';
                 var state = null;
@@ -112,6 +113,7 @@ class ConfigApplier {
         private const val BACKGROUND_ULTRA_RESTORE_JS = """
             (function(){
               try {
+                if (location.hostname !== 'pokeidle.io' && location.hostname !== 'www.pokeidle.io') return;
                 var pref = 'cfg-ultra';
                 var marker = '__pokeidle_deck_auto_ultra_v1';
                 var state = null;
