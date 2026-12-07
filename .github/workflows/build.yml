@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout do código
@@ -24,10 +25,36 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Preparar assinatura estável do Release
+        id: release-signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.POKEIDLE_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.POKEIDLE_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POKEIDLE_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.POKEIDLE_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" && -z "$STORE_PASSWORD" && -z "$KEY_ALIAS" && -z "$KEY_PASSWORD" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Secrets de assinatura ausentes: o APK Release será compilado sem assinatura."
+          elif [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "Configuração de assinatura incompleta. Configure os quatro secrets ou nenhum." >&2
+            exit 1
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pokeidle-release.jks"
+            test -s "$RUNNER_TEMP/pokeidle-release.jks"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compilar APK de Debug
         run: gradle assembleDebug --no-daemon
 
       - name: Compilar APK de Release
+        env:
+          POKEIDLE_RELEASE_STORE_FILE: ${{ runner.temp }}/pokeidle-release.jks
+          POKEIDLE_RELEASE_STORE_PASSWORD: ${{ secrets.POKEIDLE_RELEASE_STORE_PASSWORD }}
+          POKEIDLE_RELEASE_KEY_ALIAS: ${{ secrets.POKEIDLE_RELEASE_KEY_ALIAS }}
+          POKEIDLE_RELEASE_KEY_PASSWORD: ${{ secrets.POKEIDLE_RELEASE_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Enviar APK Debug como artifact
@@ -36,8 +63,16 @@ jobs:
           name: pokeidle-deck-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Enviar APK Release como artifact
+      - name: Enviar APK Release assinado
+        if: steps.release-signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: pokeidle-deck-release
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Enviar APK Release sem assinatura
+        if: steps.release-signing.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokeidle-deck-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
