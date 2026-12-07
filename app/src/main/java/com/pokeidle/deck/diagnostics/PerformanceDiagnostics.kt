@@ -74,6 +74,8 @@ class PerformanceDiagnostics(context: Context) {
     @Volatile private var previousCpuMs = -1L
     @Volatile private var previousSampleElapsedMs = -1L
     @Volatile private var previousSystemCpu: Pair<Long, Long>? = null
+    @Volatile private var captureMemorySaverEnabled = false
+    @Volatile private var captureAutoBackgroundUltraEnabled = false
 
     @Synchronized
     fun start() {
@@ -89,6 +91,10 @@ class PerformanceDiagnostics(context: Context) {
         previousSystemCpu = null
         captureStartedElapsedMs = SystemClock.elapsedRealtime()
         captureStartedWallMs = System.currentTimeMillis()
+        captureMemorySaverEnabled = appContext.getSharedPreferences("memory_policy", Context.MODE_PRIVATE)
+            .getBoolean("pause_background_sessions", false)
+        captureAutoBackgroundUltraEnabled = appContext.getSharedPreferences("performance_policy", Context.MODE_PRIVATE)
+            .getBoolean("auto_background_ultra", false)
         _state.value = State.RECORDING
         _message.value = "Captura em andamento. Use as quatro contas e reproduza a lentidão."
 
@@ -96,7 +102,7 @@ class PerformanceDiagnostics(context: Context) {
         runCatching {
             ProfilerController.startProfiler(
                 arrayOf("GeckoMain", "Compositor", "Renderer", "StyleThread", "TaskController"),
-                arrayOf("js", "stackwalk", "processcpu", "java", "ipcmessages")
+                arrayOf("js", "stackwalk", "processcpu", "java")
             )
         }.onSuccess {
             recordEvent("gecko_profiler_started")
@@ -427,6 +433,10 @@ class PerformanceDiagnostics(context: Context) {
             .put("frame_count", frames.size)
             .put("event_count", events.size)
             .put("gecko_profile_included", profileIncluded)
+            .put("profiler_features", JSONArray(listOf("js", "stackwalk", "processcpu", "java")))
+            .put("memory_saver_enabled_at_capture_start", captureMemorySaverEnabled)
+            .put("auto_background_ultra_enabled_at_capture_start", captureAutoBackgroundUltraEnabled)
+            .put("profiler_note", "IPC message profiling is disabled in this lower-overhead preset; enable a separate IPC-focused capture only when investigating process communication.")
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
             .put("input_latency_note", "touch_to_app_window_frame_callback_ms uses only the latest pending touch and the next app-window FrameMetrics callback within 1000 ms; it is a coarse host-window proxy, not a Gecko compositor presentation timestamp or end-to-end input latency.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
