@@ -227,10 +227,9 @@ class PerformanceDiagnostics(context: Context) {
                 result.accept(
                     { profileBytes -> exportReport(profileBytes) },
                     { error ->
-                        recordExportEvent(
-                            "gecko_profiler_stop_failed",
-                            error.javaClass.simpleName + ": " + error.message
-                        )
+                        val description = (error?.javaClass?.simpleName ?: "Unknown") +
+                            ": " + (error?.message ?: "sem detalhes")
+                        recordExportEvent("gecko_profiler_stop_failed", description)
                         exportReport(null)
                     }
                 )
@@ -264,6 +263,8 @@ class PerformanceDiagnostics(context: Context) {
             val systemCpuPercent = readSystemCpuPercent()
             val systemMemory = ActivityManager.MemoryInfo()
             activityManager.getMemoryInfo(systemMemory)
+            val processState = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(processState)
 
             val processList = activityManager.runningAppProcesses.orEmpty()
                 .filter {
@@ -324,6 +325,11 @@ class PerformanceDiagnostics(context: Context) {
                 .put("java_heap_committed_bytes", runtime.totalMemory())
                 .put("java_heap_max_bytes", runtime.maxMemory())
                 .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
+                .put("native_heap_size_bytes", Debug.getNativeHeapSize())
+                .put("native_heap_free_bytes", Debug.getNativeHeapFreeSize())
+                .put("process_importance", processState.importance)
+                .put("process_last_trim_level", processState.lastTrimLevel)
+                .put("process_importance_reason_code", processState.importanceReasonCode)
                 .put("system_ram_total_bytes", systemMemory.totalMem)
                 .put("system_ram_available_bytes", systemMemory.availMem)
                 .put("system_ram_threshold_bytes", systemMemory.threshold)
@@ -366,6 +372,7 @@ class PerformanceDiagnostics(context: Context) {
                     addZipEntry(zip, "samples.jsonl", samples.joinToString("\n", postfix = if (samples.isEmpty()) "" else "\n"))
                     addZipEntry(zip, "frames.jsonl", frames.joinToString("\n", postfix = if (frames.isEmpty()) "" else "\n"))
                     addZipEntry(zip, "events.jsonl", events.joinToString("\n", postfix = if (events.isEmpty()) "" else "\n"))
+                    addZipEntry(zip, "process-exit-history.json", buildProcessExitHistory().toString(2))
                     if (profileBytes != null && profileBytes.isNotEmpty()) {
                         zip.putNextEntry(ZipEntry("gecko-profile.json.gz"))
                         zip.write(profileBytes)
@@ -418,6 +425,36 @@ class PerformanceDiagnostics(context: Context) {
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
             .put("input_latency_note", "touch_to_next_window_frame_ms measures the next app-window FrameMetrics callback, not a direct Gecko compositor presentation timestamp.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
+    }
+
+    private fun buildProcessExitHistory(): JSONArray {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return JSONArray().put(JSONObject().put("available", false).put("reason", "requires Android 11+"))
+        }
+        return runCatching {
+            val history = JSONArray()
+            activityManager.getHistoricalProcessExitReasons(appContext.packageName, 0, 30)
+                .forEach { exit ->
+                    history.put(
+                        JSONObject()
+                            .put("process_name", exit.processName)
+                            .put("pid", exit.pid)
+                            .put("reason_code", exit.reason)
+                            .put("status", exit.status)
+                            .put("importance", exit.importance)
+                            .put("timestamp_ms", exit.timestamp)
+                            .put("pss_kb", exit.pss)
+                            .put("rss_kb", exit.rss)
+                            .put("description", exit.description ?: "")
+                    )
+                }
+            history
+        }.getOrElse {
+            JSONArray().put(
+                JSONObject().put("available", false)
+                    .put("error", it.javaClass.simpleName + ": " + it.message)
+            )
+        }
     }
 
     private fun publishReport(report: File): String {

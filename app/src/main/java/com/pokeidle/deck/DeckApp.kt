@@ -17,6 +17,20 @@ class DeckApp : Application() {
         super.onCreate()
         container = AppContainer(this)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::container.isInitialized) {
+            container.diagnostics.recordEvent("app_trim_memory", detail="level=$level")
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::container.isInitialized) {
+            container.diagnostics.recordEvent("app_low_memory")
+        }
+    }
 }
 
 class AppContainer(private val ctx: Context) {
