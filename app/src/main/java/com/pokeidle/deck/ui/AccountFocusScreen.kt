@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +31,9 @@ fun AccountFocusScreen(
     onBack: () -> Unit
 ) {
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
+    val navigationStates by sessionManager.navigationStates.collectAsState()
+    val canGoBack = navigationStates[account.id]?.canGoBack == true
+    val canGoForward = navigationStates[account.id]?.canGoForward == true
 
     DisposableEffect(account.id) {
         if (BuildConfig.DEBUG) Log.i(
@@ -53,7 +58,9 @@ fun AccountFocusScreen(
         config?.let { sessionManager.setConfig(account.id, it) }
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(onBack = {
+        if (canGoBack) session.goBack() else onBack()
+    })
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -63,9 +70,29 @@ fun AccountFocusScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar às contas")
             }
-            Text(account.label, style = MaterialTheme.typography.titleMedium)
+            Text(
+                account.label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1
+            )
+            IconButton(
+                onClick = { session.goBack() },
+                enabled = canGoBack
+            ) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar página")
+            }
+            IconButton(
+                onClick = { session.goForward() },
+                enabled = canGoForward
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = "Avançar página")
+            }
+            IconButton(onClick = { session.reload() }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Recarregar página")
+            }
         }
 
         AndroidView(

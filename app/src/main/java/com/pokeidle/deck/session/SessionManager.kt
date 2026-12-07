@@ -16,6 +16,11 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 
+data class BrowserNavigationState(
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false
+)
+
 class SessionManager(
     private val runtimeProvider: () -> GeckoRuntime,
     private val configApplier: ConfigApplier,
@@ -41,6 +46,8 @@ class SessionManager(
     private val initialLoadPending = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
+    private val _navigationStates = MutableStateFlow<Map<Long, BrowserNavigationState>>(emptyMap())
+    val navigationStates: StateFlow<Map<Long, BrowserNavigationState>> = _navigationStates.asStateFlow()
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
         if (!BuildConfig.DEBUG) return
@@ -109,6 +116,23 @@ class SessionManager(
         initialLoadPending.remove(accountId)
         val session = GeckoSession(settings)
         logLifecycle(accountId, session, "getOrCreate(): nova sessão criada; isOpen=${session.isOpen()}")
+
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
+        session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                _navigationStates.update { current ->
+                    val state = current[accountId] ?: BrowserNavigationState()
+                    current + (accountId to state.copy(canGoBack = canGoBack))
+                }
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                _navigationStates.update { current ->
+                    val state = current[accountId] ?: BrowserNavigationState()
+                    current + (accountId to state.copy(canGoForward = canGoForward))
+                }
+            }
+        }
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
@@ -236,6 +260,7 @@ class SessionManager(
 
         if (!session.isOpen()) {
             sessions.remove(accountId)
+            _navigationStates.update { it + (accountId to BrowserNavigationState()) }
             _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
@@ -433,6 +458,7 @@ class SessionManager(
         session?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         configs.remove(accountId)
@@ -447,6 +473,7 @@ class SessionManager(
         sessions.remove(accountId)?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
         runtimeProvider().storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
