@@ -24,6 +24,7 @@ class SessionManager(
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
+    private val pageLoadedAccounts = mutableSetOf<Long>()
     private val memoryPreferences = context.getSharedPreferences("memory_policy", Context.MODE_PRIVATE)
     private val _memorySaverEnabled = MutableStateFlow(memoryPreferences.getBoolean(KEY_MEMORY_SAVER, false))
     val memorySaverEnabled: StateFlow<Boolean> = _memorySaverEnabled.asStateFlow()
@@ -47,8 +48,12 @@ class SessionManager(
     @Synchronized
     fun setConfig(accountId: Long, config: AccountConfig) {
         configs[accountId] = config
-        logLifecycle(accountId, sessions[accountId], "setConfig()")
-        // sessions[accountId]?.let { configApplier.apply(it, config) } // DESATIVADO PARA TESTE
+        val session = sessions[accountId]
+        logLifecycle(accountId, session, "setConfig(): pageLoaded=${pageLoadedAccounts.contains(accountId)}")
+        if (session != null && pageLoadedAccounts.contains(accountId)) {
+            configApplier.apply(session, config)
+            diagnostics.recordEvent("account_config_apply_requested", accountId, "source=setConfig")
+        }
     }
 
     @Synchronized
@@ -68,6 +73,7 @@ class SessionManager(
             // Removemos apenas a referência em memória; o contextId e os dados persistentes
             // da conta permanecem intactos para a nova GeckoSession.
             sessions.remove(accountId)
+            pageLoadedAccounts.remove(accountId)
             initialLoadRequested.remove(accountId)
             initialLoadPending.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
@@ -85,6 +91,7 @@ class SessionManager(
             .suspendMediaWhenInactive(true)
             .build()
 
+        pageLoadedAccounts.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         val session = GeckoSession(settings)
@@ -94,6 +101,7 @@ class SessionManager(
             override fun onPageStart(session: GeckoSession, url: String) {
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
+                pageLoadedAccounts.remove(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
                 // Keep background game tabs eligible for process retention when JS must continue.
                 session.setPriorityHint(
@@ -112,7 +120,11 @@ class SessionManager(
                     Log.w(TAG, "Falha no carregamento inicial da conta $accountId; nova tentativa permitida")
                 }
                 if (success) {
-                    // configs[accountId]?.let { configApplier.apply(session, it) }
+                    pageLoadedAccounts.add(accountId)
+                    configs[accountId]?.let { config ->
+                        configApplier.apply(session, config)
+                        diagnostics.recordEvent("account_config_apply_requested", accountId, "source=page_stop")
+                    }
                 }
             }
 
@@ -182,6 +194,7 @@ class SessionManager(
 
         // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
         // A próxima associação deverá carregar a página novamente.
+        pageLoadedAccounts.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
 
@@ -324,6 +337,7 @@ class SessionManager(
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
         diagnostics.recordEvent("session_close", accountId)
         session?.close()
+        pageLoadedAccounts.remove(accountId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         configs.remove(accountId)
@@ -336,6 +350,7 @@ class SessionManager(
         logLifecycle(accountId, sessions[accountId], "clearSessionData(): limpando contexto $contextId")
         // Close the GeckoSession before deleting its storage context.
         sessions.remove(accountId)?.close()
+        pageLoadedAccounts.remove(accountId)
         runtime.storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)

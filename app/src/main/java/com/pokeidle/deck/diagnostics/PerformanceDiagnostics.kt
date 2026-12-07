@@ -58,7 +58,9 @@ class PerformanceDiagnostics(context: Context) {
     private val samples = ConcurrentLinkedQueue<String>()
     private val frames = ConcurrentLinkedQueue<String>()
     private val events = ConcurrentLinkedQueue<String>()
-    private val pendingInputs = ArrayDeque<PendingInput>()
+    private val pendingInputLock = Any()
+    // Keep only the latest touch: app-window frame callbacks are not one-to-one with Gecko events.
+    private var pendingInput: PendingInput? = null
     private val lastMoveByAccount = ConcurrentHashMap<Long, Long>()
 
     private val _state = MutableStateFlow(State.IDLE)
@@ -80,7 +82,7 @@ class PerformanceDiagnostics(context: Context) {
         samples.clear()
         frames.clear()
         events.clear()
-        synchronized(pendingInputs) { pendingInputs.clear() }
+        synchronized(pendingInputLock) { pendingInput = null }
         lastMoveByAccount.clear()
         previousCpuMs = -1L
         previousSampleElapsedMs = -1L
@@ -155,9 +157,8 @@ class PerformanceDiagnostics(context: Context) {
         }
         if (!shouldRecord) return
 
-        synchronized(pendingInputs) {
-            pendingInputs.addLast(PendingInput(accountId, eventTimeMs))
-            while (pendingInputs.size > MAX_PENDING_INPUTS) pendingInputs.removeFirst()
+        synchronized(pendingInputLock) {
+            pendingInput = PendingInput(accountId, eventTimeMs)
         }
         recordEvent("touch", accountId, "action=$action")
         runCatching {
@@ -201,15 +202,19 @@ class PerformanceDiagnostics(context: Context) {
             .put("missed_deadline", deadlineNs > 0L && totalNs > deadlineNs)
             .put("dropped_frame_reports", droppedReports)
 
-        var input: PendingInput? = null
-        synchronized(pendingInputs) {
-            if (pendingInputs.isNotEmpty()) input = pendingInputs.removeFirst()
+        val input = synchronized(pendingInputLock) {
+            pendingInput.also { pendingInput = null }
         }
         input?.let {
-            val latency = (now - it.eventTimeMs).coerceAtLeast(0L)
-            frame.put("touch_to_next_window_frame_ms", latency)
-            frame.put("touch_account_id", it.accountId)
-            recordEvent("touch_frame_latency", it.accountId, "latency_ms=$latency")
+            val latency = now - it.eventTimeMs
+            // Discard stale input instead of reporting a multi-second queue delay as input lag.
+            if (latency in 0L..1_000L) {
+                frame.put("touch_to_app_window_frame_callback_ms", latency)
+                frame.put("touch_account_id", it.accountId)
+                recordEvent("touch_app_window_frame_callback", it.accountId, "delay_ms=$latency")
+            } else {
+                recordEvent("touch_frame_sample_discarded", it.accountId, "age_ms=$latency")
+            }
         }
         frames.add(frame.toString())
     }
@@ -423,7 +428,7 @@ class PerformanceDiagnostics(context: Context) {
             .put("event_count", events.size)
             .put("gecko_profile_included", profileIncluded)
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
-            .put("input_latency_note", "touch_to_next_window_frame_ms measures the next app-window FrameMetrics callback, not a direct Gecko compositor presentation timestamp.")
+            .put("input_latency_note", "touch_to_app_window_frame_callback_ms uses only the latest pending touch and the next app-window FrameMetrics callback within 1000 ms; it is a coarse host-window proxy, not a Gecko compositor presentation timestamp or end-to-end input latency.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
     }
 
@@ -518,6 +523,5 @@ class PerformanceDiagnostics(context: Context) {
     private companion object {
         const val SAMPLE_INTERVAL_MS = 1_000L
         const val TOUCH_MOVE_SAMPLE_MS = 120L
-        const val MAX_PENDING_INPUTS = 24
     }
 }
