@@ -138,17 +138,6 @@ class SessionManager(
                 }
             }
 
-            override fun onTitleChange(session: GeckoSession, title: String) {
-                val prefix = BG_ULTRA_TITLE_PREFIX
-                if (title.startsWith(prefix)) {
-                    diagnostics.recordEvent(
-                        "background_ultra_result",
-                        accountId,
-                        title.removePrefix(prefix)
-                    )
-                }
-            }
-
             override fun onSessionStateChange(
                 session: GeckoSession,
                 sessionState: GeckoSession.SessionState
@@ -162,6 +151,17 @@ class SessionManager(
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                val prefix = BG_ULTRA_TITLE_PREFIX
+                if (title?.startsWith(prefix) == true) {
+                    diagnostics.recordEvent(
+                        "background_ultra_result",
+                        accountId,
+                        title.removePrefix(prefix)
+                    )
+                }
+            }
+
             override fun onCrash(session: GeckoSession) {
                 logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash")
                 diagnostics.recordEvent("gecko_content_crash", accountId)
