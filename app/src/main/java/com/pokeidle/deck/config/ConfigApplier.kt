@@ -70,8 +70,13 @@ class ConfigApplier {
                 var tries = 0;
                 var openedSettings = false;
                 var activate = function() {
+                  var scene = document.getElementById('cena-sessao');
+                  var onboarding = document.getElementById('onboarding');
                   var starter = document.getElementById('starter');
-                  if (!starter || !starter.classList.contains('hidden')) {
+                  var ready = !!scene && !scene.classList.contains('hidden') &&
+                    (!onboarding || onboarding.classList.contains('hidden')) &&
+                    (!starter || starter.classList.contains('hidden'));
+                  if (!ready) {
                     if (tries++ < 300) { setTimeout(activate, 100); return; }
                     report('not-ready');
                     return;
