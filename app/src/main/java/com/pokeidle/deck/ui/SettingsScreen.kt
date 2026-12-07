@@ -124,7 +124,7 @@ fun SettingsScreen(
                 onAutoBackgroundUltraChange
             )
             Text(
-                "Ativa o modo ULTRA nativo do PokeIdle somente nas contas fora de foco e restaura a preferência original ao voltar para a conta. O WebSocket e o estado do jogo continuam sendo processados; mensagens de chat ficam armazenadas e são redesenhadas ao retornar. As atualizações visuais e timers de interface são reduzidos. As automações do servidor continuam ativas.",
+                "Ativa o modo ULTRA nativo do PokeIdle somente nas contas fora de foco e restaura a preferência original ao voltar para a conta. O WebSocket e o estado do jogo continuam sendo processados; mensagens de chat ficam armazenadas e são redesenhadas ao retornar. As atualizações visuais e timers de interface são reduzidos. As automações do servidor continuam ativas. Funciona com o Memory Saver desligado.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
