@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import com.pokeidle.deck.BuildConfig
+import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.config.ConfigApplier
 import com.pokeidle.deck.data.AccountConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +19,8 @@ import org.mozilla.geckoview.GeckoSessionSettings
 class SessionManager(
     private val runtime: GeckoRuntime,
     private val configApplier: ConfigApplier,
-    context: Context
+    context: Context,
+    private val diagnostics: PerformanceDiagnostics
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
@@ -27,10 +30,12 @@ class SessionManager(
     private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
+    private val initialLoadPending = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
+        if (!BuildConfig.DEBUG) return
         val sessionId = session?.let { System.identityHashCode(it).toString() } ?: "none"
         Log.i(
             TAG,
@@ -64,6 +69,7 @@ class SessionManager(
             // da conta permanecem intactos para a nova GeckoSession.
             sessions.remove(accountId)
             initialLoadRequested.remove(accountId)
+            initialLoadPending.remove(accountId)
             _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
@@ -80,6 +86,7 @@ class SessionManager(
             .build()
 
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         val session = GeckoSession(settings)
         logLifecycle(accountId, session, "getOrCreate(): nova sessão criada; isOpen=${session.isOpen()}")
 
@@ -87,10 +94,23 @@ class SessionManager(
             override fun onPageStart(session: GeckoSession, url: String) {
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
+                diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
+                // Keep background game tabs eligible for process retention when JS must continue.
+                session.setPriorityHint(
+                    if (accountId == focusedAccountId || !_memorySaverEnabled.value) {
+                        GeckoSession.PRIORITY_HIGH
+                    } else {
+                        GeckoSession.PRIORITY_DEFAULT
+                    }
+                )
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 logLifecycle(accountId, session, "onPageStop(): success=$success")
+                if (initialLoadPending.remove(accountId) && !success) {
+                    initialLoadRequested.remove(accountId)
+                    Log.w(TAG, "Falha no carregamento inicial da conta $accountId; nova tentativa permitida")
+                }
                 if (success) {
                     // configs[accountId]?.let { configApplier.apply(session, it) }
                 }
@@ -111,6 +131,7 @@ class SessionManager(
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) {
                 logLifecycle(accountId, session, "ContentDelegate.onCrash(): sessão sofreu crash")
+                diagnostics.recordEvent("gecko_content_crash", accountId)
             }
 
             override fun onKill(session: GeckoSession) {
@@ -119,6 +140,7 @@ class SessionManager(
                     session,
                     "ContentDelegate.onKill(): sessão encerrada pelo sistema/engine; isOpen=${session.isOpen()}"
                 )
+                diagnostics.recordEvent("gecko_content_kill", accountId, "is_open=${session.isOpen()}")
                 invalidateClosedSession(accountId, session, "onKill")
             }
 
@@ -161,6 +183,7 @@ class SessionManager(
         // onKill pode ocorrer mesmo quando GeckoSession ainda reporta isOpen=true.
         // A próxima associação deverá carregar a página novamente.
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
 
         if (!session.isOpen()) {
             sessions.remove(accountId)
@@ -183,6 +206,7 @@ class SessionManager(
     @Synchronized
     fun claimInitialLoad(accountId: Long): Boolean {
         val claimed = initialLoadRequested.add(accountId)
+        if (claimed) initialLoadPending.add(accountId)
         logLifecycle(accountId, sessions[accountId], "claimInitialLoad(): claimed=$claimed")
         return claimed
     }
@@ -191,6 +215,7 @@ class SessionManager(
     @Synchronized
     fun resetInitialLoad(accountId: Long) {
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         logLifecycle(accountId, sessions[accountId], "resetInitialLoad(): solicitação inicial liberada")
     }
 
@@ -200,39 +225,66 @@ class SessionManager(
         memoryPreferences.edit().putBoolean(KEY_MEMORY_SAVER, enabled).apply()
         _memorySaverEnabled.value = enabled
         logLifecycle(focusedAccountId ?: -1L, null, "setMemorySaverEnabled($enabled)")
+        val nextStates = _states.value.toMutableMap()
         sessions.forEach { (id, session) ->
             if (id != focusedAccountId) {
                 // Inactive GeckoSessions flush state and significantly reduce their
                 // memory footprint, but page JavaScript is paused. This is opt-in.
+                // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
-                session.setFocused(false)
-                _states.update { it + (id to if (enabled) SessionState.Suspended else SessionState.Background) }
+                session.setPriorityHint(
+                    if (enabled) GeckoSession.PRIORITY_DEFAULT else GeckoSession.PRIORITY_HIGH
+                )
+                nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
             }
         }
+        if (nextStates != _states.value) _states.value = nextStates
     }
 
     @Synchronized
     fun activate(accountId: Long) {
+        val previousFocusedAccountId = focusedAccountId
         focusedAccountId = accountId
         logLifecycle(accountId, sessions[accountId], "activate(): início; state=${_states.value[accountId]}")
+        diagnostics.recordEvent("session_activate", accountId)
+
+        // Apply only real activity transitions. Repeated setActive calls can cross the
+        // GeckoView process boundary; avoid them when our lifecycle state is already correct.
+        val nextStates = _states.value.toMutableMap()
         sessions.forEach { (id, session) ->
             if (id != accountId) {
                 val keepRunning = !_memorySaverEnabled.value
+                val currentState = nextStates[id]
+                val currentlyActive = currentState == SessionState.Active ||
+                    currentState == SessionState.Background
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
-                session.setActive(keepRunning)
-                session.setFocused(false)
-                _states.update { it + (id to if (keepRunning) SessionState.Background else SessionState.Suspended) }
+                if (currentlyActive != keepRunning) session.setActive(keepRunning)
+                session.setPriorityHint(
+                    if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+                )
+                if (previousFocusedAccountId == id || currentState == SessionState.Active) {
+                    session.setFocused(false)
+                }
+                val targetState = if (keepRunning) SessionState.Background else SessionState.Suspended
+                if (currentState != targetState) nextStates[id] = targetState
             }
         }
 
         sessions[accountId]?.let { session ->
+            val currentState = nextStates[accountId]
             logLifecycle(accountId, session, "activate(): antes; isOpen=${session.isOpen()}")
-            session.setActive(true)
-            session.setFocused(true)
-            logLifecycle(accountId, session, "activate(): setActive(true) e setFocused(true) enviados")
+            if (currentState != SessionState.Active && currentState != SessionState.Background) {
+                session.setActive(true)
+            }
+            if (previousFocusedAccountId != accountId || currentState != SessionState.Active) {
+                session.setFocused(true)
+            }
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            logLifecycle(accountId, session, "activate(): estado ativo, foco e prioridade alta aplicados quando necessário")
         } ?: logLifecycle(accountId, null, "activate(): sessão ainda não existe")
 
-        _states.update { it + (accountId to SessionState.Active) }
+        nextStates[accountId] = SessionState.Active
+        if (nextStates != _states.value) _states.value = nextStates
         logLifecycle(accountId, sessions[accountId], "activate(): fim; state=${_states.value[accountId]}")
     }
 
@@ -240,16 +292,28 @@ class SessionManager(
     fun suspend(accountId: Long) {
         val session = sessions[accountId]
         logLifecycle(accountId, session, "suspend(): início; state=${_states.value[accountId]}")
+        diagnostics.recordEvent("session_suspend", accountId)
         val keepRunning = !_memorySaverEnabled.value
+        val currentState = _states.value[accountId]
         session?.let {
             logLifecycle(accountId, it, "suspend(): active=$keepRunning; isOpen=${it.isOpen()}")
-            it.setActive(keepRunning)
-            it.setFocused(false)
+            val currentlyActive = currentState == SessionState.Active ||
+                currentState == SessionState.Background
+            if (currentlyActive != keepRunning) it.setActive(keepRunning)
+            it.setPriorityHint(
+                if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+            )
+            if (focusedAccountId == accountId || currentState == SessionState.Active) {
+                it.setFocused(false)
+            }
             logLifecycle(accountId, it, "suspend(): estado de segundo plano aplicado")
         }
         if (focusedAccountId == accountId) focusedAccountId = null
-        if (session != null && _states.value[accountId] !is SessionState.Error) {
-            _states.update { it + (accountId to if (keepRunning) SessionState.Background else SessionState.Suspended) }
+        if (session != null && currentState !is SessionState.Error) {
+            val targetState = if (keepRunning) SessionState.Background else SessionState.Suspended
+            if (currentState != targetState) {
+                _states.update { it + (accountId to targetState) }
+            }
         }
         logLifecycle(accountId, session, "suspend(): fim; state=${_states.value[accountId]}")
     }
@@ -258,8 +322,10 @@ class SessionManager(
     fun close(accountId: Long) {
         val session = sessions.remove(accountId)
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
+        diagnostics.recordEvent("session_close", accountId)
         session?.close()
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }
@@ -268,9 +334,11 @@ class SessionManager(
     fun clearSessionData(accountId: Long) {
         val contextId = "acct-$accountId"
         logLifecycle(accountId, sessions[accountId], "clearSessionData(): limpando contexto $contextId")
-        runtime.storageController.clearDataForSessionContext(contextId)
+        // Close the GeckoSession before deleting its storage context.
         sessions.remove(accountId)?.close()
+        runtime.storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
+        initialLoadPending.remove(accountId)
         configs.remove(accountId)
         _states.update { it + (accountId to SessionState.Loaded) }
     }

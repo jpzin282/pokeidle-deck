@@ -2,6 +2,8 @@ package com.pokeidle.deck.ui
 
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
+import com.pokeidle.deck.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
+import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.session.SessionManager
 import org.mozilla.geckoview.GeckoView
 
@@ -22,23 +25,26 @@ fun AccountFocusScreen(
     account: Account,
     config: AccountConfig?,
     sessionManager: SessionManager,
+    diagnostics: PerformanceDiagnostics,
     onBack: () -> Unit
 ) {
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
 
     DisposableEffect(account.id) {
-        Log.i(
+        if (BuildConfig.DEBUG) Log.i(
             TAG,
             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                 "[session=${System.identityHashCode(session)}] DisposableEffect: enter"
         )
+        diagnostics.recordEvent("account_focus_enter", account.id)
         sessionManager.activate(account.id)
         onDispose {
-            Log.i(
+            if (BuildConfig.DEBUG) Log.i(
                 TAG,
                 "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                     "[session=${System.identityHashCode(session)}] DisposableEffect: dispose"
             )
+            diagnostics.recordEvent("account_focus_exit", account.id)
             sessionManager.suspend(account.id)
         }
     }
@@ -67,20 +73,24 @@ fun AccountFocusScreen(
             factory = { ctx ->
                 GeckoView(ctx).apply {
                     val viewId = System.identityHashCode(this)
-                    Log.i(
+                    setOnTouchListener { _, event ->
+                        diagnostics.recordTouch(account.id, event.actionMasked, event.eventTime)
+                        false
+                    }
+                    if (BuildConfig.DEBUG) Log.i(
                         TAG,
                         "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                             "[session=${System.identityHashCode(session)}][view=$viewId] factory: antes de setSession; isOpen=${session.isOpen()}"
                     )
                     setSession(session)
-                    Log.i(
+                    if (BuildConfig.DEBUG) Log.i(
                         TAG,
                         "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                             "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
                     )
 
                     if (sessionManager.claimInitialLoad(account.id)) {
-                        Log.i(
+                        if (BuildConfig.DEBUG) Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                                 "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
@@ -91,7 +101,7 @@ fun AccountFocusScreen(
                             sessionManager.resetInitialLoad(account.id)
                             Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
                         }
-                    } else {
+                    } else if (BuildConfig.DEBUG) {
                         Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
@@ -102,13 +112,14 @@ fun AccountFocusScreen(
             },
             onRelease = { view ->
                 val viewId = System.identityHashCode(view)
-                Log.i(
+                if (BuildConfig.DEBUG) Log.i(
                     TAG,
                     "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                         "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: antes de releaseSession"
                 )
+                view.setOnTouchListener(null)
                 val releasedSession = view.releaseSession()
-                Log.i(
+                if (BuildConfig.DEBUG) Log.i(
                     TAG,
                     "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
                         "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
