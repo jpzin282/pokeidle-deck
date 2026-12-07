@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,9 +29,13 @@ fun AccountFocusScreen(
     diagnostics: PerformanceDiagnostics,
     onBack: () -> Unit
 ) {
-    val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
+    val sessionEpochs by sessionManager.sessionEpochs.collectAsStateWithLifecycle()
+    val sessionEpoch = sessionEpochs[account.id] ?: 0L
+    val session = remember(account.id, sessionEpoch) {
+        sessionManager.getOrCreate(account.id)
+    }
 
-    DisposableEffect(account.id) {
+    DisposableEffect(account.id, session) {
         if (BuildConfig.DEBUG) Log.i(
             TAG,
             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
@@ -45,7 +50,7 @@ fun AccountFocusScreen(
                     "[session=${System.identityHashCode(session)}] DisposableEffect: dispose"
             )
             diagnostics.recordEvent("account_focus_exit", account.id)
-            sessionManager.suspend(account.id)
+            sessionManager.suspend(account.id, session)
         }
     }
 
@@ -68,8 +73,9 @@ fun AccountFocusScreen(
             Text(account.label, style = MaterialTheme.typography.titleMedium)
         }
 
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
+        key(session) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 GeckoView(ctx).apply {
                     val viewId = System.identityHashCode(this)
@@ -125,7 +131,8 @@ fun AccountFocusScreen(
                         "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
                 )
             }
-        )
+            )
+        }
     }
 }
 
