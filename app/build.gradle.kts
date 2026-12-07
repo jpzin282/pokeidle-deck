@@ -5,6 +5,17 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val releaseStoreFile = System.getenv("POKEIDLE_RELEASE_STORE_FILE")
+val releaseStorePassword = System.getenv("POKEIDLE_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("POKEIDLE_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("POKEIDLE_RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.pokeidle.deck"
     compileSdk = 37
@@ -22,7 +33,13 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
+        if (hasReleaseSigning) {
+            create("stableRelease") {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
         }
     }
 
@@ -38,8 +55,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
-            // Install diagnostics beside the existing .release app; preserve its data.
+            // Never sign a release APK with the runner's temporary debug keystore.
+            // Without all four stable signing values, assembleRelease produces an unsigned APK.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("stableRelease")
+            } else {
+                null
+            }
             applicationIdSuffix = ".browserperf"
         }
     }
