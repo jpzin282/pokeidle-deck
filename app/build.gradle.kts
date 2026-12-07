@@ -41,7 +41,6 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             // Install diagnostics beside the existing .release app; preserve its data.
             applicationIdSuffix = ".diagnostic"
-            resValue("string", "app_name", "PokeIdle Deck Diagnóstico")
         }
     }
 
