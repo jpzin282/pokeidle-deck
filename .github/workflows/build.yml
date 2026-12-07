@@ -2,7 +2,7 @@ name: Build APKs
 
 on:
   push:
-    branches: [ main, experiment/geckoview-161, fix/session-reload-on-switch, experiment/mobile-user-agent-performance, perf/memory-lifecycle-audit, perf/runtime-optimization-2026-12-06, fix/diagnostics-config-application-2026-12-07, perf/auto-ultra-background-2026-12-07, perf/mobile-browser-engine-benchmark-2026-12-07 ]
+    branches: [ main, experiment/geckoview-161, fix/session-reload-on-switch, experiment/mobile-user-agent-performance, perf/memory-lifecycle-audit, perf/runtime-optimization-2026-12-06, fix/diagnostics-config-application-2026-12-07, perf/auto-ultra-background-2026-12-07, perf/mobile-browser-engine-benchmark-2026-12-07, fix/gecko-session-recovery-2026-12-07 ]
   workflow_dispatch:
 
 jobs:
