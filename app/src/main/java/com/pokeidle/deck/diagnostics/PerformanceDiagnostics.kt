@@ -471,6 +471,7 @@ class PerformanceDiagnostics(context: Context) {
             .put("frame_count", frames.size)
             .put("event_count", events.size)
             .put("gecko_profile_included", profileIncluded)
+            .put("gecko_app_zygote_requested", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
             .put("input_latency_note", "touch_to_app_window_frame_callback_ms uses only the latest pending touch and the next app-window FrameMetrics callback within 1000 ms; it is a coarse host-window proxy, not a Gecko compositor presentation timestamp or end-to-end input latency.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
