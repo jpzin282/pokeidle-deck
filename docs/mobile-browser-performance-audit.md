@@ -99,6 +99,15 @@ These changes reduce redundant host-to-Gecko work. They do not claim to reduce t
 
 Use the same Redmi 10, Android version, network, brightness, battery mode, PokeIdle state and account set. Let thermal status return to the same starting level between runs.
 
+### Separate engine cost from four-session cost
+
+Run two distinct workloads before comparing architectures:
+
+- **Single-account workload:** only one account/session exists in PokeIdle Deck. Compare that same account and game state in Deck, Chrome, Brave and (if useful) Firefox. This isolates engine/embedder differences from the cost of the other three pages.
+- **Four-account workload:** all four accounts are loaded and connected in Deck. Compare only against browser workflows that actually maintain the same four independent authenticated sessions; a single Chrome tab is not an equivalent workload. Record the foreground account's responsiveness while the other three remain connected.
+
+For each browser, distinguish cold start from warm start. Reuse comparable logged-in website state where possible, but do not copy cookies between browser profiles or weaken authentication. A browser comparison is only valid if the same game state, map/area, party state and server activity are present.
+
 For each build:
 1. Force-stop the previous test app and start from a comparable cold state.
 2. Measure app process start, runtime-ready, first page start, first contentful paint and first composite.
