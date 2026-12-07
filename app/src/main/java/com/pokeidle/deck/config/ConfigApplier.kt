@@ -19,7 +19,7 @@ class ConfigApplier {
     fun setBackgroundUltra(session: GeckoSession, enabled: Boolean) {
         val script = (if (enabled) BACKGROUND_ULTRA_ENABLE_JS else BACKGROUND_ULTRA_RESTORE_JS)
             .trimIndent()
-            .replace("\\n", " ")
+            .replace("\n", " ")
         session.loadUri("javascript:$script")
     }
 
