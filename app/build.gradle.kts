@@ -28,8 +28,8 @@ android {
 
     buildTypes {
         debug {
-            // Keep experimental test installs isolated from the existing debug and release apps.
-            applicationIdSuffix = ".bgtest"
+            // Keep experimental test installs isolated from all existing app variants.
+            applicationIdSuffix = ".zygote.debug"
         }
         release {
             isMinifyEnabled = true
@@ -39,8 +39,8 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("debug")
-            // Install diagnostics beside the existing .release app; preserve its data.
-            applicationIdSuffix = ".diagnostic"
+            // Side-by-side A/B build: does not replace or erase existing diagnostic/release data.
+            applicationIdSuffix = ".zygote"
         }
     }
 
