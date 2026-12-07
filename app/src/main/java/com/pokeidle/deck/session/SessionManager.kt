@@ -163,10 +163,15 @@ class SessionManager(
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 val prefix = BG_ULTRA_TITLE_PREFIX
                 if (title?.startsWith(prefix) == true) {
+                    val result = title.removePrefix(prefix)
+                    if (result in BG_ULTRA_RETRY_RESULTS) {
+                        // Allow a later focus transition to retry when the page was not ready.
+                        backgroundUltraRequested.remove(accountId)
+                    }
                     diagnostics.recordEvent(
                         "background_ultra_result",
                         accountId,
-                        title.removePrefix(prefix)
+                        result
                     )
                 }
             }
@@ -454,5 +459,6 @@ class SessionManager(
         const val KEY_MEMORY_SAVER = "pause_background_sessions"
         const val KEY_AUTO_BACKGROUND_ULTRA = "auto_background_ultra"
         const val BG_ULTRA_TITLE_PREFIX = "__PIDECK_BG_ULTRA__:"
+        val BG_ULTRA_RETRY_RESULTS = setOf("not-ready", "control-not-found", "error", "restore-error")
     }
 }
