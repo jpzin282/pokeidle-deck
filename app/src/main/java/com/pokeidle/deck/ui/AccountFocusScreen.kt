@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +20,7 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.session.SessionManager
+import com.pokeidle.deck.session.RestockExtensionStatus
 import org.mozilla.geckoview.GeckoView
 
 @Composable
@@ -25,10 +28,14 @@ fun AccountFocusScreen(
     account: Account,
     config: AccountConfig?,
     sessionManager: SessionManager,
+    restockExtensionStatus: RestockExtensionStatus,
     diagnostics: PerformanceDiagnostics,
     onBack: () -> Unit
 ) {
     val session = remember(account.id) { sessionManager.getOrCreate(account.id) }
+    val navigationStates by sessionManager.navigationStates.collectAsState()
+    val canGoBack = navigationStates[account.id]?.canGoBack == true
+    val canGoForward = navigationStates[account.id]?.canGoForward == true
 
     DisposableEffect(account.id) {
         if (BuildConfig.DEBUG) Log.i(
@@ -53,7 +60,9 @@ fun AccountFocusScreen(
         config?.let { sessionManager.setConfig(account.id, it) }
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(onBack = {
+        if (canGoBack) session.goBack() else onBack()
+    })
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -63,14 +72,46 @@ fun AccountFocusScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar às contas")
             }
-            Text(account.label, style = MaterialTheme.typography.titleMedium)
+            Text(
+                account.label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1
+            )
+            IconButton(
+                onClick = { session.goBack() },
+                enabled = canGoBack
+            ) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Voltar página")
+            }
+            IconButton(
+                onClick = { session.goForward() },
+                enabled = canGoForward
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = "Avançar página")
+            }
+            IconButton(onClick = { session.reload() }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Recarregar página")
+            }
         }
 
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
+        if (restockExtensionStatus == RestockExtensionStatus.INSTALLING) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Preparando o navegador e a automação…")
+                }
+            }
+        } else {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
                 GeckoView(ctx).apply {
                     val viewId = System.identityHashCode(this)
                     setOnTouchListener { _, event ->
@@ -93,7 +134,7 @@ fun AccountFocusScreen(
                         if (BuildConfig.DEBUG) Log.i(
                             TAG,
                             "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação após extensão pronta"
                         )
                         try {
                             session.loadUri("https://pokeidle.io/")
@@ -125,7 +166,8 @@ fun AccountFocusScreen(
                         "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
                 )
             }
-        )
+            )
+        }
     }
 }
 

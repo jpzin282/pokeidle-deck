@@ -74,6 +74,8 @@ class PerformanceDiagnostics(context: Context) {
     @Volatile private var previousCpuMs = -1L
     @Volatile private var previousSampleElapsedMs = -1L
     @Volatile private var previousSystemCpu: Pair<Long, Long>? = null
+    @Volatile private var lastPssAttemptElapsedMs = -1L
+    @Volatile private var lastSuccessfulPssElapsedMs = -1L
 
     @Synchronized
     fun start() {
@@ -87,6 +89,8 @@ class PerformanceDiagnostics(context: Context) {
         previousCpuMs = -1L
         previousSampleElapsedMs = -1L
         previousSystemCpu = null
+        lastPssAttemptElapsedMs = -1L
+        lastSuccessfulPssElapsedMs = -1L
         captureStartedElapsedMs = SystemClock.elapsedRealtime()
         captureStartedWallMs = System.currentTimeMillis()
         _state.value = State.RECORDING
@@ -278,39 +282,74 @@ class PerformanceDiagnostics(context: Context) {
                 }
                 .associateBy { it.pid }
             val pids = (processList.keys + Process.myPid()).distinct().toIntArray()
-            val memoryInfos = runCatching { activityManager.getProcessMemoryInfo(pids) }
-                .getOrDefault(emptyArray())
 
+            // Android rate-limits cross-process memory queries. Keep CPU/system samples at 1s,
+            // but request process PSS no more often than every 10s. Never repeat an old PSS
+            // value as if it were a fresh measurement.
+            val shouldAttemptPss = lastPssAttemptElapsedMs < 0L ||
+                elapsed - lastPssAttemptElapsedMs >= PSS_SAMPLE_INTERVAL_MS || force
+            var pssSampledThisRecord = false
+            var aggregatePssKb = -1L
+            var aggregatePrivateDirtyKb = -1L
+            var aggregateGraphicsKb = -1L
+            var aggregateSwapKb = -1L
             val processArray = JSONArray()
-            var aggregatePssKb = 0L
-            var aggregatePrivateDirtyKb = 0L
-            var aggregateGraphicsKb = 0L
-            var aggregateSwapKb = 0L
 
-            pids.forEachIndexed { index, pid ->
-                val info = memoryInfos.getOrNull(index) ?: return@forEachIndexed
-                val processName = processList[pid]?.processName
-                    ?: if (pid == Process.myPid()) appContext.packageName else "gecko_or_child_process"
-                val graphicsKb = info.getMemoryStat("summary.graphics")?.toLongOrNull() ?: -1L
-                val swapKb = info.getMemoryStat("summary.total-swap")?.toLongOrNull() ?: -1L
-                aggregatePssKb += info.totalPss.toLong()
-                aggregatePrivateDirtyKb += info.totalPrivateDirty.toLong()
-                if (graphicsKb >= 0L) aggregateGraphicsKb += graphicsKb
-                if (swapKb >= 0L) aggregateSwapKb += swapKb
+            if (shouldAttemptPss) {
+                lastPssAttemptElapsedMs = elapsed
+                val memoryInfos = runCatching {
+                    activityManager.getProcessMemoryInfo(pids)
+                }.getOrDefault(emptyArray())
 
-                processArray.put(
-                    JSONObject()
-                        .put("pid", pid)
-                        .put("process_name", processName)
-                        .put("pss_kb", info.totalPss)
-                        .put("private_dirty_kb", info.totalPrivateDirty)
-                        .put("private_clean_kb", info.totalPrivateClean)
-                        .put("shared_dirty_kb", info.totalSharedDirty)
-                        .put("java_heap_kb", info.getMemoryStat("summary.java-heap")?.toLongOrNull() ?: -1L)
-                        .put("native_heap_kb", info.getMemoryStat("summary.native-heap")?.toLongOrNull() ?: -1L)
-                        .put("graphics_memory_kb", graphicsKb)
-                        .put("swap_kb", swapKb)
-                )
+                if (memoryInfos.isNotEmpty()) {
+                    var pssTotal = 0L
+                    var privateDirtyTotal = 0L
+                    var graphicsTotal = 0L
+                    var swapTotal = 0L
+                    var graphicsKnown = false
+                    var swapKnown = false
+
+                    pids.forEachIndexed { index, pid ->
+                        val info = memoryInfos.getOrNull(index) ?: return@forEachIndexed
+                        val processName = processList[pid]?.processName
+                            ?: if (pid == Process.myPid()) appContext.packageName else "gecko_or_child_process"
+                        val graphicsKb = info.getMemoryStat("summary.graphics")?.toLongOrNull() ?: -1L
+                        val swapKb = info.getMemoryStat("summary.total-swap")?.toLongOrNull() ?: -1L
+                        pssTotal += info.totalPss.toLong()
+                        privateDirtyTotal += info.totalPrivateDirty.toLong()
+                        if (graphicsKb >= 0L) {
+                            graphicsTotal += graphicsKb
+                            graphicsKnown = true
+                        }
+                        if (swapKb >= 0L) {
+                            swapTotal += swapKb
+                            swapKnown = true
+                        }
+
+                        processArray.put(
+                            JSONObject()
+                                .put("pid", pid)
+                                .put("process_name", processName)
+                                .put("pss_kb", info.totalPss)
+                                .put("private_dirty_kb", info.totalPrivateDirty)
+                                .put("private_clean_kb", info.totalPrivateClean)
+                                .put("shared_dirty_kb", info.totalSharedDirty)
+                                .put("java_heap_kb", info.getMemoryStat("summary.java-heap")?.toLongOrNull() ?: -1L)
+                                .put("native_heap_kb", info.getMemoryStat("summary.native-heap")?.toLongOrNull() ?: -1L)
+                                .put("graphics_memory_kb", graphicsKb)
+                                .put("swap_kb", swapKb)
+                        )
+                    }
+
+                    aggregatePssKb = pssTotal
+                    aggregatePrivateDirtyKb = privateDirtyTotal
+                    aggregateGraphicsKb = if (graphicsKnown) graphicsTotal else -1L
+                    aggregateSwapKb = if (swapKnown) swapTotal else -1L
+                    lastSuccessfulPssElapsedMs = elapsed
+                    pssSampledThisRecord = true
+                } else {
+                    recordEvent("pss_sample_empty")
+                }
             }
 
             val runtime = Runtime.getRuntime()
@@ -322,10 +361,13 @@ class PerformanceDiagnostics(context: Context) {
                 .put("available_processors", runtime.availableProcessors())
                 .put("app_process_count", pids.size)
                 .put("app_processes", processArray)
+                .put("pss_sampled_this_record", pssSampledThisRecord)
+                .put("pss_sample_elapsed_ms", if (lastSuccessfulPssElapsedMs >= 0L) lastSuccessfulPssElapsedMs - captureStartedElapsedMs else -1L)
+                .put("pss_sample_age_ms", if (lastSuccessfulPssElapsedMs >= 0L) elapsed - lastSuccessfulPssElapsedMs else -1L)
                 .put("aggregate_process_pss_kb", aggregatePssKb)
                 .put("aggregate_private_dirty_kb", aggregatePrivateDirtyKb)
-                .put("aggregate_graphics_memory_kb", if (aggregateGraphicsKb > 0L) aggregateGraphicsKb else -1L)
-                .put("aggregate_swap_kb", if (aggregateSwapKb > 0L) aggregateSwapKb else -1L)
+                .put("aggregate_graphics_memory_kb", aggregateGraphicsKb)
+                .put("aggregate_swap_kb", aggregateSwapKb)
                 .put("java_heap_used_bytes", runtime.totalMemory() - runtime.freeMemory())
                 .put("java_heap_committed_bytes", runtime.totalMemory())
                 .put("java_heap_max_bytes", runtime.maxMemory())
@@ -423,10 +465,13 @@ class PerformanceDiagnostics(context: Context) {
             .put("capture_started_wall_time_ms", captureStartedWallMs)
             .put("capture_duration_ms", SystemClock.elapsedRealtime() - captureStartedElapsedMs)
             .put("sample_interval_ms", SAMPLE_INTERVAL_MS)
+            .put("pss_sample_interval_ms", PSS_SAMPLE_INTERVAL_MS)
+            .put("pss_sampling_note", "CPU and system memory are sampled every second. Cross-process PSS is requested every 10 seconds; app_processes and aggregate PSS fields are empty/-1 between fresh PSS samples so stale values are never presented as new measurements.")
             .put("sample_count", samples.size)
             .put("frame_count", frames.size)
             .put("event_count", events.size)
             .put("gecko_profile_included", profileIncluded)
+            .put("gecko_app_zygote_requested", false)
             .put("graphics_memory_note", "summary.graphics is Android's process graphics-memory estimate; it is not a guaranteed VRAM measurement.")
             .put("input_latency_note", "touch_to_app_window_frame_callback_ms uses only the latest pending touch and the next app-window FrameMetrics callback within 1000 ms; it is a coarse host-window proxy, not a Gecko compositor presentation timestamp or end-to-end input latency.")
             .put("cpu_note", "app_process_cpu_percent is the host app process; Gecko child-process CPU activity is captured separately by Gecko Profiler when available.")
@@ -522,6 +567,7 @@ class PerformanceDiagnostics(context: Context) {
 
     private companion object {
         const val SAMPLE_INTERVAL_MS = 1_000L
+        const val PSS_SAMPLE_INTERVAL_MS = 10_000L
         const val TOUCH_MOVE_SAMPLE_MS = 120L
     }
 }

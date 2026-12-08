@@ -16,6 +16,13 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 
+enum class RestockExtensionStatus { INSTALLING, READY, FAILED }
+
+data class BrowserNavigationState(
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false
+)
+
 class SessionManager(
     private val runtimeProvider: () -> GeckoRuntime,
     private val configApplier: ConfigApplier,
@@ -35,12 +42,23 @@ class SessionManager(
         performancePreferences.getBoolean(KEY_AUTO_BACKGROUND_ULTRA, true)
     )
     val autoBackgroundUltraEnabled: StateFlow<Boolean> = _autoBackgroundUltraEnabled.asStateFlow()
+    private val _restockExtensionStatus = MutableStateFlow(RestockExtensionStatus.INSTALLING)
+    val restockExtensionStatus: StateFlow<RestockExtensionStatus> = _restockExtensionStatus.asStateFlow()
     private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
     private val initialLoadPending = mutableSetOf<Long>()
     private val _states = MutableStateFlow<Map<Long, SessionState>>(emptyMap())
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
+    private val _navigationStates = MutableStateFlow<Map<Long, BrowserNavigationState>>(emptyMap())
+    val navigationStates: StateFlow<Map<Long, BrowserNavigationState>> = _navigationStates.asStateFlow()
+
+    @Synchronized
+    fun setRestockExtensionStatus(status: RestockExtensionStatus) {
+        if (_restockExtensionStatus.value == status) return
+        _restockExtensionStatus.value = status
+        diagnostics.recordEvent("restock_extension_status", detail="status=" + status.name.lowercase())
+    }
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
         if (!BuildConfig.DEBUG) return
@@ -110,6 +128,23 @@ class SessionManager(
         val session = GeckoSession(settings)
         logLifecycle(accountId, session, "getOrCreate(): nova sessão criada; isOpen=${session.isOpen()}")
 
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
+        session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                _navigationStates.update { current ->
+                    val state = current[accountId] ?: BrowserNavigationState()
+                    current + (accountId to state.copy(canGoBack = canGoBack))
+                }
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                _navigationStates.update { current ->
+                    val state = current[accountId] ?: BrowserNavigationState()
+                    current + (accountId to state.copy(canGoForward = canGoForward))
+                }
+            }
+        }
+
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 val host = runCatching { Uri.parse(url).host }.getOrNull() ?: "unknown"
@@ -117,13 +152,13 @@ class SessionManager(
                 pageLoadedAccounts.remove(accountId)
                 backgroundUltraRequested.remove(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
-                // Keep background game tabs eligible for process retention when JS must continue.
-                session.setPriorityHint(
-                    if (accountId == focusedAccountId || !_memorySaverEnabled.value) {
-                        GeckoSession.PRIORITY_HIGH
-                    } else {
-                        GeckoSession.PRIORITY_DEFAULT
-                    }
+                // Keep all game sessions important while background execution is required.
+                // Only Memory Saver may demote non-focused sessions.
+                applySessionPriority(
+                    accountId,
+                    session,
+                    highPriority = accountId == focusedAccountId || !_memorySaverEnabled.value,
+                    source = "page_start"
                 )
             }
 
@@ -172,6 +207,12 @@ class SessionManager(
                         "background_ultra_result",
                         accountId,
                         result
+                    )
+                } else if (title?.startsWith(RESTOCK_TITLE_PREFIX) == true) {
+                    diagnostics.recordEvent(
+                        "restock_event",
+                        accountId,
+                        title.removePrefix(RESTOCK_TITLE_PREFIX)
                     )
                 }
             }
@@ -236,6 +277,7 @@ class SessionManager(
 
         if (!session.isOpen()) {
             sessions.remove(accountId)
+            _navigationStates.update { it + (accountId to BrowserNavigationState()) }
             _states.update { it + (accountId to SessionState.Loaded) }
             logLifecycle(
                 accountId,
@@ -281,8 +323,11 @@ class SessionManager(
                 // memory footprint, but page JavaScript is paused. This is opt-in.
                 // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
-                session.setPriorityHint(
-                    if (enabled) GeckoSession.PRIORITY_DEFAULT else GeckoSession.PRIORITY_HIGH
+                applySessionPriority(
+                    id,
+                    session,
+                    highPriority = !enabled,
+                    source = "memory_saver"
                 )
                 nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
                 if (!enabled && pageLoadedAccounts.contains(id)) {
@@ -304,6 +349,22 @@ class SessionManager(
                 applyBackgroundUltra(id, session, enabled, "setting_changed")
             }
         }
+    }
+
+    private fun applySessionPriority(
+        accountId: Long,
+        session: GeckoSession,
+        highPriority: Boolean,
+        source: String
+    ) {
+        session.setPriorityHint(
+            if (highPriority) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+        )
+        diagnostics.recordEvent(
+            "session_priority_applied",
+            accountId,
+            "priority=${if (highPriority) "high" else "default"} source=$source"
+        )
     }
 
     private fun applyBackgroundUltra(
@@ -357,8 +418,11 @@ class SessionManager(
                     currentState == SessionState.Background
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
                 if (currentlyActive != keepRunning) session.setActive(keepRunning)
-                session.setPriorityHint(
-                    if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+                applySessionPriority(
+                    id,
+                    session,
+                    highPriority = keepRunning,
+                    source = "activate_background"
                 )
                 if (previousFocusedAccountId == id || currentState == SessionState.Active) {
                     session.setFocused(false)
@@ -380,7 +444,12 @@ class SessionManager(
             if (previousFocusedAccountId != accountId || currentState != SessionState.Active) {
                 session.setFocused(true)
             }
-            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            applySessionPriority(
+                accountId,
+                session,
+                highPriority = true,
+                source = "activate_foreground"
+            )
             if (pageLoadedAccounts.contains(accountId)) {
                 applyBackgroundUltra(accountId, session, false, "activate_foreground")
             }
@@ -404,8 +473,11 @@ class SessionManager(
             val currentlyActive = currentState == SessionState.Active ||
                 currentState == SessionState.Background
             if (currentlyActive != keepRunning) it.setActive(keepRunning)
-            it.setPriorityHint(
-                if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+            applySessionPriority(
+                accountId,
+                it,
+                highPriority = keepRunning,
+                source = "suspend"
             )
             if (focusedAccountId == accountId || currentState == SessionState.Active) {
                 it.setFocused(false)
@@ -433,6 +505,7 @@ class SessionManager(
         session?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
         configs.remove(accountId)
@@ -447,6 +520,7 @@ class SessionManager(
         sessions.remove(accountId)?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
+        _navigationStates.update { it + (accountId to BrowserNavigationState()) }
         runtimeProvider().storageController.clearDataForSessionContext(contextId)
         initialLoadRequested.remove(accountId)
         initialLoadPending.remove(accountId)
@@ -459,6 +533,7 @@ class SessionManager(
         const val KEY_MEMORY_SAVER = "pause_background_sessions"
         const val KEY_AUTO_BACKGROUND_ULTRA = "auto_background_ultra"
         const val BG_ULTRA_TITLE_PREFIX = "__PIDECK_BG_ULTRA__:"
+        const val RESTOCK_TITLE_PREFIX = "__PIDECK_RESTOCK__:"
         val BG_ULTRA_RETRY_RESULTS = setOf("not-ready", "control-not-found", "error", "restore-error")
     }
 }
