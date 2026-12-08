@@ -65,7 +65,7 @@ class AppContainer(private val ctx: Context) {
                             sessionManager.setRestockExtensionStatus(RestockExtensionStatus.FAILED)
                             diagnostics.recordEvent(
                                 "restock_extension_install_failed",
-                                detail="error=" + error.javaClass.simpleName
+                                detail="error=" + (error?.javaClass?.simpleName ?: "unknown")
                             )
                             Log.e(TAG, "Built-in consumable restock extension installation failed", error)
                         }
