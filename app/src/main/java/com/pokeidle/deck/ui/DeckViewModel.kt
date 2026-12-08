@@ -14,6 +14,7 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.data.AccountRepository
 import com.pokeidle.deck.session.SessionManager
+import com.pokeidle.deck.session.RestockExtensionStatus
 import com.pokeidle.deck.session.SessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -29,6 +30,7 @@ class DeckViewModel(
     val sessionStates: StateFlow<Map<Long, SessionState>> = sessionManager.states
     val memorySaverEnabled: StateFlow<Boolean> = sessionManager.memorySaverEnabled
     val autoBackgroundUltraEnabled: StateFlow<Boolean> = sessionManager.autoBackgroundUltraEnabled
+    val restockExtensionStatus: StateFlow<RestockExtensionStatus> = sessionManager.restockExtensionStatus
 
     private val _focused = MutableStateFlow<Long?>(null)
     val focused: StateFlow<Long?> = _focused.asStateFlow()
