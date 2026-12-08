@@ -5,7 +5,6 @@
   if (window.__POKEIDLE_DECK_RESTOCK_V1__) return;
   window.__POKEIDLE_DECK_RESTOCK_V1__ = true;
 
-  const CONFIG_KEY = "__pideck_restock_config_v1";
   const LAST_PURCHASE_KEY = "__pideck_restock_last_purchase_v1";
   const TITLE_PREFIX = "__PIDECK_RESTOCK__:";
   const DEFAULTS = {
@@ -16,6 +15,7 @@
     goldReserve: 1000
   };
 
+  let config = null;
   let gameState = null;
   let socket = null;
   let ballCatalog = [];
@@ -54,13 +54,7 @@
     };
   }
 
-  function readConfig() {
-    try {
-      return normalizeConfig(JSON.parse(localStorage.getItem(CONFIG_KEY) || "null"));
-    } catch (_) {
-      return normalizeConfig(DEFAULTS);
-    }
-  }
+  config = normalizeConfig(DEFAULTS);
 
   function readLastPurchases() {
     try {
@@ -308,7 +302,6 @@
     if (now < nextEvaluation) return;
     nextEvaluation = now + 4000 + Math.floor(Math.random() * 2000);
 
-    const config = readConfig();
     if (!config.enabled || !gameState || !socket || socket.readyState !== NativeWebSocket.OPEN) return;
 
     confirmPendingPurchases();
@@ -328,7 +321,7 @@
   window.addEventListener("message", event => {
     if (event.source !== window || !event.data || event.data.__pideckRestockConfig !== 1) return;
     try {
-      localStorage.setItem(CONFIG_KEY, JSON.stringify(event.data.config || DEFAULTS));
+      config = normalizeConfig(event.data.config || DEFAULTS);
       report("config_updated");
       nextEvaluation = 0;
       evaluateRules();
