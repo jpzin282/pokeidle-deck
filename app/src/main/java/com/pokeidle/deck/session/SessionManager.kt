@@ -141,13 +141,13 @@ class SessionManager(
                 pageLoadedAccounts.remove(accountId)
                 backgroundUltraRequested.remove(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
-                // Only the focused account receives HIGH priority; active background sessions remain DEFAULT.
-                session.setPriorityHint(
-                    if (accountId == focusedAccountId) {
-                        GeckoSession.PRIORITY_HIGH
-                    } else {
-                        GeckoSession.PRIORITY_DEFAULT
-                    }
+                // Keep all game sessions important while background execution is required.
+                // Only Memory Saver may demote non-focused sessions.
+                applySessionPriority(
+                    accountId,
+                    session,
+                    highPriority = accountId == focusedAccountId || !_memorySaverEnabled.value,
+                    source = "page_start"
                 )
             }
 
@@ -306,8 +306,11 @@ class SessionManager(
                 // memory footprint, but page JavaScript is paused. This is opt-in.
                 // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
-                session.setPriorityHint(
-                    GeckoSession.PRIORITY_DEFAULT
+                applySessionPriority(
+                    id,
+                    session,
+                    highPriority = !enabled,
+                    source = "memory_saver"
                 )
                 nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
                 if (!enabled && pageLoadedAccounts.contains(id)) {
@@ -329,6 +332,22 @@ class SessionManager(
                 applyBackgroundUltra(id, session, enabled, "setting_changed")
             }
         }
+    }
+
+    private fun applySessionPriority(
+        accountId: Long,
+        session: GeckoSession,
+        highPriority: Boolean,
+        source: String
+    ) {
+        session.setPriorityHint(
+            if (highPriority) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+        )
+        diagnostics.recordEvent(
+            "session_priority_applied",
+            accountId,
+            "priority=${if (highPriority) "high" else "default"} source=$source"
+        )
     }
 
     private fun applyBackgroundUltra(
@@ -382,8 +401,11 @@ class SessionManager(
                     currentState == SessionState.Background
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
                 if (currentlyActive != keepRunning) session.setActive(keepRunning)
-                session.setPriorityHint(
-                    GeckoSession.PRIORITY_DEFAULT
+                applySessionPriority(
+                    id,
+                    session,
+                    highPriority = keepRunning,
+                    source = "activate_background"
                 )
                 if (previousFocusedAccountId == id || currentState == SessionState.Active) {
                     session.setFocused(false)
@@ -405,7 +427,12 @@ class SessionManager(
             if (previousFocusedAccountId != accountId || currentState != SessionState.Active) {
                 session.setFocused(true)
             }
-            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            applySessionPriority(
+                accountId,
+                session,
+                highPriority = true,
+                source = "activate_foreground"
+            )
             if (pageLoadedAccounts.contains(accountId)) {
                 applyBackgroundUltra(accountId, session, false, "activate_foreground")
             }
@@ -429,8 +456,11 @@ class SessionManager(
             val currentlyActive = currentState == SessionState.Active ||
                 currentState == SessionState.Background
             if (currentlyActive != keepRunning) it.setActive(keepRunning)
-            it.setPriorityHint(
-                GeckoSession.PRIORITY_DEFAULT
+            applySessionPriority(
+                accountId,
+                it,
+                highPriority = keepRunning,
+                source = "suspend"
             )
             if (focusedAccountId == accountId || currentState == SessionState.Active) {
                 it.setFocused(false)
