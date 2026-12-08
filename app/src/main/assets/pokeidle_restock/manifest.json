@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "PokeIdle Deck Consumable Restock",
+  "version": "1.0.0",
+  "description": "Replenishes configured Poké Balls, potions and revives for each isolated Deck account.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "restock@pokeidle-deck.local"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://pokeidle.io/*",
+        "https://www.pokeidle.io/*"
+      ],
+      "js": ["restock.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}
