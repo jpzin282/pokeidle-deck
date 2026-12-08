@@ -25,17 +25,21 @@ Cada conta tem configuração persistida em `account_config` e armazenamento Gec
 
 Padrões:
 
-| Regra | Estoque mínimo | Quantidade por compra |
-| --- | ---: | ---: |
-| Pokébolas | 10 | 50 |
-| Poções | 5 | 20 |
-| Revives | 2 | 5 |
+| Regra | Gatilho | Quantidade por compra |
+| --- | --- | ---: |
+| Pokébolas | estoque exatamente 0 | 50 |
+| Poções | estoque exatamente 0 | 20 |
+| Revives | abaixo do mínimo configurado (2) | 5 |
+
+As quantidades de Pokébolas e poções são editáveis pelo jogador, por conta. Os antigos campos de estoque mínimo dessas duas categorias permanecem no modelo para compatibilidade com configurações já salvas, mas não são usados como gatilho.
 
 - A chave geral de reposição começa desligada; nenhuma compra é feita até o usuário ativá-la.
 - Os controles de Pokébolas, poções e revives podem ser ligados/desligados separadamente.
 - A compra usa Coins e respeita a reserva mínima de ouro configurada em Ajustes.
+- Pokébolas e poções enviam exatamente a quantidade configurada. Se o saldo disponível após a reserva não pagar o lote inteiro, a automação não envia compra parcial.
+- A seleção continua automática: usa a Pokébola comprável mais barata e o item de cura mais barato; o estoque monitorado é o daquele tipo específico, não a soma de todas as variedades.
 - Só uma compra pode ficar pendente por vez.
-- Há intervalo mínimo por regra; a confirmação é feita pelo aumento do inventário.
+- Há intervalo mínimo por regra; a confirmação exige que o inventário aumente pelo lote completo solicitado.
 - Se a compra não for confirmada em 20 segundos, a regra correspondente pausa por 10 minutos.
 - Nenhuma compra usa Diamantes, mercado de jogadores ou endpoints privados.
 - A migração Room 1→2 adiciona os campos de reposição sem apagar as contas existentes.
@@ -65,9 +69,9 @@ O CI comprova compilação, não funcionamento no jogo. Antes de promover ou mes
 1. instalar 0.5.4 sobre 0.5.3 sem desinstalar nem limpar dados;
 2. confirmar que as quatro contas e cookies permanecem;
 3. manter a reposição geral desligada e verificar que não ocorre compra;
-4. ativar apenas Pokébolas numa conta e conferir inventário, Coins e confirmação;
-5. repetir com poções e revives;
-6. testar reserva mínima, estoque acima do limite, falta de Coins e falha de confirmação;
+4. ativar apenas Pokébolas numa conta, deixar o estoque em zero e conferir que a quantidade comprada é exatamente a configurada;
+5. repetir com poções; confirmar que estoque maior que zero não dispara compra;
+6. testar saldo insuficiente para o lote completo, reserva mínima e falha/compra parcial de confirmação;
 7. manter quatro contas conectadas, alternar foco e deixar o app em segundo plano;
 8. verificar no diagnóstico se os eventos são atribuídos à conta correta e se não há compras duplicadas.
 
