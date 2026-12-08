@@ -141,7 +141,7 @@ class SessionManager(
                 pageLoadedAccounts.remove(accountId)
                 backgroundUltraRequested.remove(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
-                // Keep background game tabs eligible for process retention when JS must continue.
+                // Only the focused account receives HIGH priority; active background sessions remain DEFAULT.
                 session.setPriorityHint(
                     if (accountId == focusedAccountId) {
                         GeckoSession.PRIORITY_HIGH
@@ -430,7 +430,7 @@ class SessionManager(
                 currentState == SessionState.Background
             if (currentlyActive != keepRunning) it.setActive(keepRunning)
             it.setPriorityHint(
-                if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+                GeckoSession.PRIORITY_DEFAULT
             )
             if (focusedAccountId == accountId || currentState == SessionState.Active) {
                 it.setFocused(false)
