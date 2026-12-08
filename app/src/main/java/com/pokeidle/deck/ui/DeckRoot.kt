@@ -20,6 +20,7 @@ fun DeckRoot(
     val settingsConfig by vm.settingsConfig.collectAsStateWithLifecycle()
     val memorySaverEnabled by vm.memorySaverEnabled.collectAsStateWithLifecycle()
     val autoBackgroundUltraEnabled by vm.autoBackgroundUltraEnabled.collectAsStateWithLifecycle()
+    val restockExtensionStatus by vm.restockExtensionStatus.collectAsStateWithLifecycle()
     val focusedAccount = focused?.let { id -> accounts.find { it.id == id } }
     val settingsAccount = settingsFor?.let { id -> accounts.find { it.id == id } }
 
@@ -40,6 +41,7 @@ fun DeckRoot(
             focusedAccount,
             focusedConfig,
             sessionManager,
+            restockExtensionStatus,
             diagnostics
         ) { vm.unfocus() }
         else -> DeckScreen(
