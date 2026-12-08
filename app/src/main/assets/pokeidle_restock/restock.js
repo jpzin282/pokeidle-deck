@@ -6,7 +6,6 @@
   window.__POKEIDLE_DECK_RESTOCK_V1__ = true;
 
   const CONFIG_KEY = "__pideck_restock_config_v1";
-  const SPEND_KEY = "__pideck_restock_spend_v1";
   const TITLE_PREFIX = "__PIDECK_RESTOCK__:";
   const DEFAULTS = {
     enabled: false,
@@ -25,7 +24,6 @@
   let pending = new Map();
   let lastPurchase = new Map();
   let blockedUntil = new Map();
-  let spendLedger = readSpendLedger();
   let itemsLoaded = false;
   let nextEvaluation = 0;
   let lastGlobalPurchase = 0;
@@ -60,23 +58,6 @@
     } catch (_) {
       return normalizeConfig(DEFAULTS);
     }
-  }
-
-  function readSpendLedger() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(SPEND_KEY) || "[]");
-      return Array.isArray(parsed)
-        ? parsed.filter(x => Number.isFinite(x?.t) && Number.isFinite(x?.gold) && x.gold > 0)
-        : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function saveSpendLedger() {
-    try {
-      localStorage.setItem(SPEND_KEY, JSON.stringify(spendLedger.slice(-100)));
-    } catch (_) {}
   }
 
   function report(event, detail = "") {
@@ -233,12 +214,6 @@
     }
   }
 
-  function totalSpentLastHour(now) {
-    spendLedger = spendLedger.filter(entry => now - entry.t < 60 * 60 * 1000);
-    saveSpendLedger();
-    return spendLedger.reduce((sum, entry) => sum + entry.gold, 0);
-  }
-
   function buyRule(ruleName, kind, candidate, rule, now, config) {
     if (!candidate || !rule.enabled || rule.min <= 0) return false;
     const key = kind + ":" + candidate.id;
@@ -248,8 +223,6 @@
     if (waiting) {
       if (current > waiting.before) {
         pending.delete(key);
-        spendLedger.push({ t: now, gold: waiting.cost });
-        saveSpendLedger();
         report("purchase_confirmed", key + ":" + (current - waiting.before));
       } else if (now - waiting.sentAt > 20000) {
         pending.delete(key);
@@ -314,6 +287,7 @@
     if (!config.enabled || !gameState || !socket || socket.readyState !== NativeWebSocket.OPEN) return;
 
     confirmPendingPurchases();
+    if (pending.size > 0) return;
 
     if (config.balls.enabled) {
       if (buyRule("balls", "ball", chooseBall(), config.balls, now, config)) return;
