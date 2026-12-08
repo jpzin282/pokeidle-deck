@@ -1,6 +1,7 @@
 package com.pokeidle.deck.config
 
 import com.pokeidle.deck.data.AccountConfig
+import org.json.JSONObject
 import org.mozilla.geckoview.GeckoSession
 
 class ConfigApplier {
@@ -8,8 +9,54 @@ class ConfigApplier {
     fun apply(session: GeckoSession, config: AccountConfig) {
         val css = buildCss(config)
         injectOrRemoveCss(session, css)
+        injectRestockConfig(session, config)
     }
 
+    /**
+     * Sends account-scoped restock preferences to the built-in MAIN-world content script.
+     * GeckoSession context IDs isolate localStorage between Deck accounts.
+     */
+    private fun injectRestockConfig(session: GeckoSession, config: AccountConfig) {
+        val payload = JSONObject()
+            .put("enabled", config.restockEnabled)
+            .put(
+                "balls",
+                JSONObject()
+                    .put("enabled", config.restockBalls)
+                    .put("min", config.minBallStock.coerceIn(0, 100000))
+                    .put("qty", config.buyBallQty.coerceIn(1, 100000))
+            )
+            .put(
+                "potions",
+                JSONObject()
+                    .put("enabled", config.restockPotions)
+                    .put("min", config.minPotionStock.coerceIn(0, 100000))
+                    .put("qty", config.buyPotionQty.coerceIn(1, 100000))
+            )
+            .put(
+                "revives",
+                JSONObject()
+                    .put("enabled", config.restockRevives)
+                    .put("min", config.minReviveStock.coerceIn(0, 100000))
+                    .put("qty", config.buyReviveQty.coerceIn(1, 100000))
+            )
+            .put("goldReserve", config.minGold.coerceAtLeast(0))
+
+        val script = """
+            (function() {
+              try {
+                if (location.hostname !== 'pokeidle.io' && location.hostname !== 'www.pokeidle.io') return false;
+                var config = $payload;
+                localStorage.setItem('__pideck_restock_config_v1', JSON.stringify(config));
+                window.postMessage({ __pideckRestockConfig: 1, config: config }, '*');
+                return true;
+              } catch (_) {
+                return false;
+              }
+            })();
+        """.trimIndent().replace("\n", " ")
+        session.loadUri("javascript:$script")
+    }
 
     /**
      * Uses PokeIdle's own Ultra mode only while an account is in the background.
@@ -183,6 +230,6 @@ class ConfigApplier {
         """
 
         private val REDUCE_MOTION_CSS = "*, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }\n"
-        private val ULTRA_CSS = "*, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; } video, .ad, .ads, [class*=\"banner\"], [id*=\"banner\"] { display: none !important; }\n"
+        private val ULTRA_CSS = "*, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; } video, .ad, .ads, [class*=\\\"banner\\\"], [id*=\\\"banner\\\"] { display: none !important; }\n"
     }
 }
