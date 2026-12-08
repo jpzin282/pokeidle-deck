@@ -20,6 +20,7 @@ import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.session.SessionManager
+import com.pokeidle.deck.session.RestockExtensionStatus
 import org.mozilla.geckoview.GeckoView
 
 @Composable
@@ -27,6 +28,7 @@ fun AccountFocusScreen(
     account: Account,
     config: AccountConfig?,
     sessionManager: SessionManager,
+    restockExtensionStatus: RestockExtensionStatus,
     diagnostics: PerformanceDiagnostics,
     onBack: () -> Unit
 ) {
@@ -51,6 +53,19 @@ fun AccountFocusScreen(
             )
             diagnostics.recordEvent("account_focus_exit", account.id)
             sessionManager.suspend(account.id)
+        }
+    }
+
+    LaunchedEffect(account.id, restockExtensionStatus) {
+        if (restockExtensionStatus != RestockExtensionStatus.INSTALLING &&
+            sessionManager.claimInitialLoad(account.id)
+        ) {
+            try {
+                session.loadUri("https://pokeidle.io/")
+            } catch (error: Exception) {
+                sessionManager.resetInitialLoad(account.id)
+                Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
+            }
         }
     }
 
@@ -116,25 +131,11 @@ fun AccountFocusScreen(
                             "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
                     )
 
-                    if (sessionManager.claimInitialLoad(account.id)) {
-                        if (BuildConfig.DEBUG) Log.i(
-                            TAG,
-                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação da sessão"
-                        )
-                        try {
-                            session.loadUri("https://pokeidle.io/")
-                        } catch (error: Exception) {
-                            sessionManager.resetInitialLoad(account.id)
-                            Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
-                        }
-                    } else if (BuildConfig.DEBUG) {
-                        Log.i(
-                            TAG,
-                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: navegação preservada; não recarregar"
-                        )
-                    }
+                    if (BuildConfig.DEBUG) Log.i(
+                        TAG,
+                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: sessão associada; navegação será iniciada após preparar a extensão"
+                    )
                 }
             },
             onRelease = { view ->
