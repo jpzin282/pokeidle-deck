@@ -24,8 +24,8 @@ android {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0-memory-navigation"
+        versionCode = 6
+        versionName = "0.5.1-browser-stability"
 
         ndk {
             abiFilters.add("arm64-v8a")

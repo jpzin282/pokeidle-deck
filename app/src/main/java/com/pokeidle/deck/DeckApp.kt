@@ -2,7 +2,6 @@ package com.pokeidle.deck
 
 import android.app.Application
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.pokeidle.deck.automation.RemoteScriptRepository
@@ -11,7 +10,6 @@ import com.pokeidle.deck.data.DeckDatabase
 import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.session.SessionManager
 import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoRuntimeSettings
 
 class DeckApp : Application() {
     lateinit var container: AppContainer
@@ -39,20 +37,11 @@ class DeckApp : Application() {
 
 class AppContainer(private val ctx: Context) {
     val db: DeckDatabase by lazy { DeckDatabase.get(ctx) }
-    val runtime: GeckoRuntime by lazy {
-        val useAppZygote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        val settings = GeckoRuntimeSettings.Builder().apply {
-            // Keep Gecko's site-isolation feature explicit for the multi-account workload.
-            fissionEnabled(true)
 
-            // App Zygote preloading is a separate process-model experiment on Android 10+.
-            // GeckoView documents that it takes precedence over isolatedProcessEnabled(),
-            // so the effective sandbox/process model must be validated on-device.
-            if (useAppZygote) appZygoteProcessEnabled(true)
-        }.build()
-        Log.i("PokeIdleDeck", "Gecko App Zygote requested: $useAppZygote; Fission requested: true")
-        GeckoRuntime.create(ctx, settings)
-    }
+    // Keep GeckoView's default process configuration, matching the previously working
+    // 0.4.0 setup. App Zygote/Fission overrides stay disabled until their process
+    // lifecycle is validated on the target Android device.
+    val runtime: GeckoRuntime by lazy { GeckoRuntime.create(ctx) }
 
     /**
      * Starts Gecko before the first account is opened. The call is intentionally
