@@ -30,6 +30,7 @@ fun DeckRoot(
             settingsConfig!!,
             memorySaverEnabled,
             autoBackgroundUltraEnabled,
+            restockExtensionStatus,
             diagnostics,
             { vm.setMemorySaverEnabled(it) },
             { vm.setAutoBackgroundUltraEnabled(it) },
