@@ -221,7 +221,7 @@
     const now = Date.now();
     for (const [key, purchase] of pending) {
       const current = inventoryCount(purchase.kind, purchase.id);
-      if (current > purchase.before) {
+      if (current >= purchase.before + purchase.qty) {
         pending.delete(key);
         report("purchase_confirmed", key + ":" + (current - purchase.before));
       } else if (now - purchase.sentAt > 20000) {
@@ -233,13 +233,13 @@
   }
 
   function buyRule(ruleName, kind, candidate, rule, now, config) {
-    if (!candidate || !rule.enabled || rule.min <= 0) return false;
+    if (!candidate || !rule.enabled) return false;
     const key = kind + ":" + candidate.id;
     const current = inventoryCount(kind, candidate.id);
     const waiting = pending.get(key);
 
     if (waiting) {
-      if (current > waiting.before) {
+      if (current >= waiting.before + waiting.qty) {
         pending.delete(key);
         report("purchase_confirmed", key + ":" + (current - waiting.before));
       } else if (now - waiting.sentAt > 20000) {
@@ -251,7 +251,12 @@
       }
     }
 
-    if (current >= rule.min || (blockedUntil.get(key) || 0) > now) return false;
+    // Pokébolas e poções só disparam com estoque exatamente zero.
+    // Revives mantêm o limite mínimo configurável anterior.
+    const needsRestock = ruleName === "balls" || ruleName === "potions"
+      ? current === 0
+      : rule.min > 0 && current < rule.min;
+    if (!needsRestock || (blockedUntil.get(key) || 0) > now) return false;
     if (now - (lastPurchase.get(key) || 0) < 25000) return false;
     if (now - lastGlobalPurchase < 7000) return false;
 
@@ -261,11 +266,11 @@
 
     const availableGold = Math.max(0, gold - config.goldReserve);
     const affordable = Math.floor(availableGold / price);
-    const qty = Math.min(rule.qty, affordable);
-    if (qty < 1) {
+    const qty = rule.qty;
+    if (affordable < qty) {
       if (now - (lastNoGoldWarning.get(ruleName) || 0) > 60000) {
         lastNoGoldWarning.set(ruleName, now);
-        report("insufficient_gold", ruleName);
+        report("insufficient_gold", ruleName + ":need=" + (qty * price));
       }
       return false;
     }
