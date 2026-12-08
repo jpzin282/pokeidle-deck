@@ -153,10 +153,6 @@
   }
 
   function attachSocket(ws) {
-    socket = ws;
-    ws.addEventListener("open", () => {
-      if (socket === ws) report("socket_open");
-    });
     ws.addEventListener("close", () => {
       if (socket === ws) {
         socket = null;
@@ -164,9 +160,16 @@
       }
     });
     ws.addEventListener("message", event => {
-      if (socket !== ws || typeof event.data !== "string") return;
+      if (typeof event.data !== "string") return;
       try {
-        receiveMessage(JSON.parse(event.data));
+        const message = JSON.parse(event.data);
+        if (message?.t === "welcome") {
+          // Select the actual game socket only after its authenticated state handshake.
+          socket = ws;
+          receiveMessage(message);
+        } else if (socket === ws) {
+          receiveMessage(message);
+        }
       } catch (_) {}
     });
   }
