@@ -16,6 +16,8 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 
+enum class RestockExtensionStatus { INSTALLING, READY, FAILED }
+
 data class BrowserNavigationState(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false
@@ -40,6 +42,8 @@ class SessionManager(
         performancePreferences.getBoolean(KEY_AUTO_BACKGROUND_ULTRA, true)
     )
     val autoBackgroundUltraEnabled: StateFlow<Boolean> = _autoBackgroundUltraEnabled.asStateFlow()
+    private val _restockExtensionStatus = MutableStateFlow(RestockExtensionStatus.INSTALLING)
+    val restockExtensionStatus: StateFlow<RestockExtensionStatus> = _restockExtensionStatus.asStateFlow()
     private var focusedAccountId: Long? = null
     // Persiste entre recriações de AccountFocusScreen enquanto a mesma GeckoSession existir.
     private val initialLoadRequested = mutableSetOf<Long>()
@@ -48,6 +52,13 @@ class SessionManager(
     val states: StateFlow<Map<Long, SessionState>> = _states.asStateFlow()
     private val _navigationStates = MutableStateFlow<Map<Long, BrowserNavigationState>>(emptyMap())
     val navigationStates: StateFlow<Map<Long, BrowserNavigationState>> = _navigationStates.asStateFlow()
+
+    @Synchronized
+    fun setRestockExtensionStatus(status: RestockExtensionStatus) {
+        if (_restockExtensionStatus.value == status) return
+        _restockExtensionStatus.value = status
+        diagnostics.recordEvent("restock_extension_status", detail="status=" + status.name.lowercase())
+    }
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
         if (!BuildConfig.DEBUG) return
@@ -196,6 +207,12 @@ class SessionManager(
                         "background_ultra_result",
                         accountId,
                         result
+                    )
+                } else if (title?.startsWith(RESTOCK_TITLE_PREFIX) == true) {
+                    diagnostics.recordEvent(
+                        "restock_event",
+                        accountId,
+                        title.removePrefix(RESTOCK_TITLE_PREFIX)
                     )
                 }
             }
