@@ -72,30 +72,20 @@ fun SettingsScreen(
                 draft = draft.copy(restockEnabled = it)
             }
             Text(
-                "Desativada por padrão para evitar gastos inesperados. Ao ativar, a conta repõe itens sozinha quando o estoque ficar abaixo dos mínimos definidos.",
+                "Pokébolas e poções são repostas somente quando o estoque do tipo escolhido chega a zero. A compra tenta adquirir exatamente a quantidade configurada; se não houver Coins suficientes para o lote completo, não faz compra parcial.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
             SwitchRow("Pokébolas", draft.restockBalls) { draft = draft.copy(restockBalls = it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Estoque mínimo", draft.minBallStock, 0, 100000, Modifier.weight(1f)) {
-                    draft = draft.copy(minBallStock = it)
-                }
-                NumberField("Quantidade por compra", draft.buyBallQty, 1, 100000, Modifier.weight(1f)) {
-                    draft = draft.copy(buyBallQty = it)
-                }
+            NumberField("Quantidade de Pokébolas por reposição", draft.buyBallQty, 1, 100000) {
+                draft = draft.copy(buyBallQty = it)
             }
 
             Spacer(Modifier.height(8.dp))
             SwitchRow("Poções", draft.restockPotions) { draft = draft.copy(restockPotions = it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Estoque mínimo", draft.minPotionStock, 0, 100000, Modifier.weight(1f)) {
-                    draft = draft.copy(minPotionStock = it)
-                }
-                NumberField("Quantidade por compra", draft.buyPotionQty, 1, 100000, Modifier.weight(1f)) {
-                    draft = draft.copy(buyPotionQty = it)
-                }
+            NumberField("Quantidade de poções por reposição", draft.buyPotionQty, 1, 100000) {
+                draft = draft.copy(buyPotionQty = it)
             }
 
             Spacer(Modifier.height(8.dp))
