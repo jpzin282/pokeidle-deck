@@ -47,7 +47,6 @@ class ConfigApplier {
               try {
                 if (location.hostname !== 'pokeidle.io' && location.hostname !== 'www.pokeidle.io') return false;
                 var config = $payload;
-                localStorage.setItem('__pideck_restock_config_v1', JSON.stringify(config));
                 window.postMessage({ __pideckRestockConfig: 1, config: config }, '*');
                 return true;
               } catch (_) {
