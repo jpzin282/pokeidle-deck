@@ -6,6 +6,7 @@
   window.__POKEIDLE_DECK_RESTOCK_V1__ = true;
 
   const CONFIG_KEY = "__pideck_restock_config_v1";
+  const LAST_PURCHASE_KEY = "__pideck_restock_last_purchase_v1";
   const TITLE_PREFIX = "__PIDECK_RESTOCK__:";
   const DEFAULTS = {
     enabled: false,
@@ -22,8 +23,9 @@
   let itemPrices = new Map();
   let ownItems = [];
   let pending = new Map();
-  let lastPurchase = new Map();
+  let lastPurchase = readLastPurchases();
   let blockedUntil = new Map();
+  let lastNoGoldWarning = new Map();
   let itemsLoaded = false;
   let nextEvaluation = 0;
   let lastGlobalPurchase = 0;
@@ -58,6 +60,25 @@
     } catch (_) {
       return normalizeConfig(DEFAULTS);
     }
+  }
+
+  function readLastPurchases() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAST_PURCHASE_KEY) || "{}");
+      return new Map(
+        Object.entries(saved)
+          .map(([key, value]) => [key, Number(value)])
+          .filter(([, value]) => Number.isFinite(value) && value > 0)
+      );
+    } catch (_) {
+      return new Map();
+    }
+  }
+
+  function saveLastPurchases() {
+    try {
+      localStorage.setItem(LAST_PURCHASE_KEY, JSON.stringify(Object.fromEntries(lastPurchase)));
+    } catch (_) {}
   }
 
   function report(event, detail = "") {
@@ -245,7 +266,10 @@
     const affordable = Math.floor(availableGold / price);
     const qty = Math.min(rule.qty, affordable);
     if (qty < 1) {
-      report("insufficient_gold", ruleName);
+      if (now - (lastNoGoldWarning.get(ruleName) || 0) > 60000) {
+        lastNoGoldWarning.set(ruleName, now);
+        report("insufficient_gold", ruleName);
+      }
       return false;
     }
 
@@ -269,6 +293,7 @@
         cost: qty * price
       });
       lastPurchase.set(key, now);
+      saveLastPurchases();
       lastGlobalPurchase = now;
       report("purchase_sent", ruleName + ":" + qty);
       return true;
