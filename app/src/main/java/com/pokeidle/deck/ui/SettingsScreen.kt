@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokeidle.deck.data.Account
 import com.pokeidle.deck.data.AccountConfig
 import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
+import com.pokeidle.deck.session.RestockExtensionStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,6 +25,7 @@ fun SettingsScreen(
     config: AccountConfig,
     memorySaverEnabled: Boolean,
     autoBackgroundUltraEnabled: Boolean,
+    restockExtensionStatus: RestockExtensionStatus,
     diagnostics: PerformanceDiagnostics,
     onMemorySaverChange: (Boolean) -> Unit,
     onAutoBackgroundUltraChange: (Boolean) -> Unit,
@@ -53,6 +55,19 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()).padding(16.dp)
         ) {
             SectionHeader("Reposição automática")
+            Text(
+                when (restockExtensionStatus) {
+                    RestockExtensionStatus.INSTALLING -> "Preparando a extensão de reposição…"
+                    RestockExtensionStatus.READY -> "Extensão pronta. As regras podem ser ativadas nesta conta."
+                    RestockExtensionStatus.FAILED -> "A extensão não foi carregada. As compras automáticas não funcionarão até corrigir esse erro."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (restockExtensionStatus == RestockExtensionStatus.FAILED) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
             SwitchRow("Ativar compras automáticas nesta conta", draft.restockEnabled) {
                 draft = draft.copy(restockEnabled = it)
             }
