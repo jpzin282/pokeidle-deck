@@ -24,8 +24,8 @@ android {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.2-background-priority"
+        versionCode = 8
+        versionName = "0.5.3-four-account-stability"
 
         ndk {
             abiFilters.add("arm64-v8a")
