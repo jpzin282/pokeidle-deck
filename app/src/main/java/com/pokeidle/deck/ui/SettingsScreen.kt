@@ -52,22 +52,56 @@ fun SettingsScreen(
             Modifier.padding(padding).fillMaxSize()
                 .verticalScroll(rememberScrollState()).padding(16.dp)
         ) {
-            SectionHeader("Recompra automática")
-            SwitchRow("Pokébolas", draft.restockBalls) { draft = draft.copy(restockBalls = it) }
-            SwitchRow("Revives", draft.restockRevives) { draft = draft.copy(restockRevives = it) }
-            SwitchRow("Poções", draft.restockPotions) { draft = draft.copy(restockPotions = it) }
+            SectionHeader("Reposição automática")
+            SwitchRow("Ativar compras automáticas nesta conta", draft.restockEnabled) {
+                draft = draft.copy(restockEnabled = it)
+            }
+            Text(
+                "Desativada por padrão para evitar gastos inesperados. Ao ativar, a conta repõe itens sozinha quando o estoque ficar abaixo dos mínimos definidos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = draft.minGold.toString(),
-                onValueChange = { txt ->
-                    txt.toIntOrNull()?.let { value ->
-                        draft = draft.copy(minGold = value.coerceAtLeast(0))
-                    }
-                },
-                label = { Text("Ouro mínimo") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+            SwitchRow("Pokébolas", draft.restockBalls) { draft = draft.copy(restockBalls = it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Estoque mínimo", draft.minBallStock, 0, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(minBallStock = it)
+                }
+                NumberField("Quantidade por compra", draft.buyBallQty, 1, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(buyBallQty = it)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("Poções", draft.restockPotions) { draft = draft.copy(restockPotions = it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Estoque mínimo", draft.minPotionStock, 0, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(minPotionStock = it)
+                }
+                NumberField("Quantidade por compra", draft.buyPotionQty, 1, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(buyPotionQty = it)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("Revives", draft.restockRevives) { draft = draft.copy(restockRevives = it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Estoque mínimo", draft.minReviveStock, 0, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(minReviveStock = it)
+                }
+                NumberField("Quantidade por compra", draft.buyReviveQty, 1, 100000, Modifier.weight(1f)) {
+                    draft = draft.copy(buyReviveQty = it)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            NumberField("Reserva mínima de ouro", draft.minGold, 0, Int.MAX_VALUE) {
+                draft = draft.copy(minGold = it)
+            }
+            Text(
+                "A reposição usa apenas Coins do jogo. O Deck escolhe a Pokébola comprável mais barata, a poção de cura mais barata e o revive mais barato disponíveis no catálogo do servidor. Nunca compra se isso deixar o ouro abaixo da reserva. Uma compra sem confirmação pausa aquela regra por 10 minutos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(24.dp))
@@ -184,6 +218,26 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+
+@Composable
+private fun NumberField(
+    label: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onValueChange: (Int) -> Unit
+) {
+    OutlinedTextField(
+        value = value.toString(),
+        onValueChange = { text -> text.toIntOrNull()?.let { onValueChange(it.coerceIn(min, max)) } },
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = modifier
+    )
 }
 
 @Composable
