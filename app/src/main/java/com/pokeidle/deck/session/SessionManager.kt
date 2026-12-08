@@ -533,6 +533,7 @@ class SessionManager(
         const val KEY_MEMORY_SAVER = "pause_background_sessions"
         const val KEY_AUTO_BACKGROUND_ULTRA = "auto_background_ultra"
         const val BG_ULTRA_TITLE_PREFIX = "__PIDECK_BG_ULTRA__:"
+        const val RESTOCK_TITLE_PREFIX = "__PIDECK_RESTOCK__:"
         val BG_ULTRA_RETRY_RESULTS = setOf("not-ready", "control-not-found", "error", "restore-error")
     }
 }
