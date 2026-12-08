@@ -9,6 +9,7 @@ import com.pokeidle.deck.config.ConfigApplier
 import com.pokeidle.deck.data.DeckDatabase
 import com.pokeidle.deck.diagnostics.PerformanceDiagnostics
 import com.pokeidle.deck.session.SessionManager
+import com.pokeidle.deck.session.RestockExtensionStatus
 import org.mozilla.geckoview.GeckoRuntime
 
 class DeckApp : Application() {
@@ -51,16 +52,39 @@ class AppContainer(private val ctx: Context) {
     fun warmUpRuntime() {
         val startedAt = SystemClock.elapsedRealtime()
         runCatching { runtime }
-            .onSuccess {
+            .onSuccess { gecko ->
                 Log.i(TAG, "Gecko runtime warm-up requested in ${SystemClock.elapsedRealtime() - startedAt} ms")
+                gecko.getWebExtensionController()
+                    .ensureBuiltIn(RESTOCK_EXTENSION_URI, RESTOCK_EXTENSION_ID)
+                    .accept(
+                        {
+                            sessionManager.setRestockExtensionStatus(RestockExtensionStatus.READY)
+                            Log.i(TAG, "Built-in consumable restock extension is ready")
+                        },
+                        { error ->
+                            sessionManager.setRestockExtensionStatus(RestockExtensionStatus.FAILED)
+                            diagnostics.recordEvent(
+                                "restock_extension_install_failed",
+                                detail="error=" + error.javaClass.simpleName
+                            )
+                            Log.e(TAG, "Built-in consumable restock extension installation failed", error)
+                        }
+                    )
             }
             .onFailure {
+                sessionManager.setRestockExtensionStatus(RestockExtensionStatus.FAILED)
+                diagnostics.recordEvent(
+                    "restock_extension_install_failed",
+                    detail="runtime=" + it.javaClass.simpleName
+                )
                 Log.e(TAG, "Gecko runtime warm-up failed; lazy initialization will retry", it)
             }
     }
 
     private companion object {
         const val TAG = "PokeIdleDeck"
+        const val RESTOCK_EXTENSION_URI = "resource://android/assets/pokeidle_restock/"
+        const val RESTOCK_EXTENSION_ID = "restock@pokeidle-deck.local"
     }
     val scriptRepo: RemoteScriptRepository by lazy { RemoteScriptRepository(ctx) }
     val configApplier: ConfigApplier by lazy { ConfigApplier() }
