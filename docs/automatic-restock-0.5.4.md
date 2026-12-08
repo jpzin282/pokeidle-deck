@@ -53,6 +53,11 @@ Eventos publicados no título da página e recolhidos pelo `ContentDelegate`:
 
 Esses eventos aparecem no relatório de diagnóstico por conta como `restock_event`.
 
+## Referências externas
+
+- [PokeIdle Helper — implementação pública de referência do protocolo de compra](https://github.com/murilopapa/PokeidleAutomation). O formato `shop.buy` é tratado como protocolo observado, não como API oficial documentada.
+- [Termos oficiais do PokeIdle, seção 5](https://pokeidle.io/terms): automação é permitida, desde que não explore falhas, burle limites ou sobrecarregue o servidor.
+
 ## Validação pendente
 
 O CI comprova compilação, não funcionamento no jogo. Antes de promover ou mesclar esta versão, testar no Redmi 10:
