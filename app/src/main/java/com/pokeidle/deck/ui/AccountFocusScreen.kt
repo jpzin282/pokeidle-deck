@@ -56,19 +56,6 @@ fun AccountFocusScreen(
         }
     }
 
-    LaunchedEffect(account.id, restockExtensionStatus) {
-        if (restockExtensionStatus != RestockExtensionStatus.INSTALLING &&
-            sessionManager.claimInitialLoad(account.id)
-        ) {
-            try {
-                session.loadUri("https://pokeidle.io/")
-            } catch (error: Exception) {
-                sessionManager.resetInitialLoad(account.id)
-                Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
-            }
-        }
-    }
-
     LaunchedEffect(account.id, config) {
         config?.let { sessionManager.setConfig(account.id, it) }
     }
@@ -110,9 +97,21 @@ fun AccountFocusScreen(
             }
         }
 
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
+        if (restockExtensionStatus == RestockExtensionStatus.INSTALLING) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Preparando o navegador e a automação…")
+                }
+            }
+        } else {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
                 GeckoView(ctx).apply {
                     val viewId = System.identityHashCode(this)
                     setOnTouchListener { _, event ->
@@ -131,11 +130,25 @@ fun AccountFocusScreen(
                             "[session=${System.identityHashCode(session)}][view=$viewId] factory: setSession concluído"
                     )
 
-                    if (BuildConfig.DEBUG) Log.i(
-                        TAG,
-                        "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
-                            "[session=${System.identityHashCode(session)}][view=$viewId] factory: sessão associada; navegação será iniciada após preparar a extensão"
-                    )
+                    if (sessionManager.claimInitialLoad(account.id)) {
+                        if (BuildConfig.DEBUG) Log.i(
+                            TAG,
+                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: primeira navegação após extensão pronta"
+                        )
+                        try {
+                            session.loadUri("https://pokeidle.io/")
+                        } catch (error: Exception) {
+                            sessionManager.resetInitialLoad(account.id)
+                            Log.e(TAG, "Falha ao iniciar navegação da conta ${account.id}", error)
+                        }
+                    } else if (BuildConfig.DEBUG) {
+                        Log.i(
+                            TAG,
+                            "[t=${SystemClock.elapsedRealtime()}ms][account=${account.id}]" +
+                                "[session=${System.identityHashCode(session)}][view=$viewId] factory: navegação preservada; não recarregar"
+                        )
+                    }
                 }
             },
             onRelease = { view ->
@@ -153,7 +166,8 @@ fun AccountFocusScreen(
                         "[session=${System.identityHashCode(session)}][view=$viewId] onRelease: releaseSession concluído; sameSession=${releasedSession === session}"
                 )
             }
-        )
+            )
+        }
     }
 }
 
