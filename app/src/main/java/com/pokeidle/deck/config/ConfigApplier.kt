@@ -230,6 +230,6 @@ class ConfigApplier {
         """
 
         private val REDUCE_MOTION_CSS = "*, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }\n"
-        private val ULTRA_CSS = "*, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; } video, .ad, .ads, [class*=\\\"banner\\\"], [id*=\\\"banner\\\"] { display: none !important; }\n"
+        private val ULTRA_CSS = "*, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; } video, .ad, .ads, [class*=\\\"banner\\\"], [id*=\\\"banner\\\"] { display: none !important; }\\n"
     }
 }
