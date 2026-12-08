@@ -143,7 +143,7 @@ class SessionManager(
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
                 // Keep background game tabs eligible for process retention when JS must continue.
                 session.setPriorityHint(
-                    if (accountId == focusedAccountId || !_memorySaverEnabled.value) {
+                    if (accountId == focusedAccountId) {
                         GeckoSession.PRIORITY_HIGH
                     } else {
                         GeckoSession.PRIORITY_DEFAULT
@@ -307,7 +307,7 @@ class SessionManager(
                 // All non-focused sessions have already had focus cleared by activate/suspend.
                 session.setActive(!enabled)
                 session.setPriorityHint(
-                    if (enabled) GeckoSession.PRIORITY_DEFAULT else GeckoSession.PRIORITY_HIGH
+                    GeckoSession.PRIORITY_DEFAULT
                 )
                 nextStates[id] = if (enabled) SessionState.Suspended else SessionState.Background
                 if (!enabled && pageLoadedAccounts.contains(id)) {
@@ -383,7 +383,7 @@ class SessionManager(
                 logLifecycle(id, session, "activate($accountId): background active=$keepRunning; isOpen=${session.isOpen()}")
                 if (currentlyActive != keepRunning) session.setActive(keepRunning)
                 session.setPriorityHint(
-                    if (keepRunning) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT
+                    GeckoSession.PRIORITY_DEFAULT
                 )
                 if (previousFocusedAccountId == id || currentState == SessionState.Active) {
                     session.setFocused(false)
