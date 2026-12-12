@@ -174,7 +174,6 @@
           // Select the actual game socket only after its authenticated state handshake.
           socket = ws;
           receiveWelcome(message);
-          evaluateRules();
         } else if (socket === ws) {
           lastGameMessageAt = Date.now();
           heartbeatProbeAt = 0;
