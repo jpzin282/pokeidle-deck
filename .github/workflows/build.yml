@@ -46,6 +46,9 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Validar sintaxe do watchdog JavaScript
+        run: node --check app/src/main/assets/pokeidle_restock/restock.js
+
       - name: Compilar APK de Debug
         run: gradle assembleDebug --no-daemon
 
