@@ -29,6 +29,10 @@
   let itemsLoaded = false;
   let nextEvaluation = 0;
   let lastGlobalPurchase = 0;
+  // Watch the authenticated game socket without opening a second connection.
+  let lastGameMessageAt = 0;
+  let heartbeatProbeAt = 0;
+  let heartbeatTimeoutReported = false;
 
   function integer(value, fallback, min, max) {
     const n = Number(value);
@@ -116,6 +120,9 @@
   }
 
   function receiveWelcome(message) {
+    lastGameMessageAt = Date.now();
+    heartbeatProbeAt = 0;
+    heartbeatTimeoutReported = false;
     mergeState(message.estado, true);
     ballCatalog = (message.catalogoBolas || [])
       .filter(ball => ball && ball.compravel && Number(ball.priceGold) > 0)
@@ -153,10 +160,10 @@
   }
 
   function attachSocket(ws) {
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", event => {
       if (socket === ws) {
         socket = null;
-        report("socket_closed");
+        report("socket_closed", "code=" + Number(event.code || 0));
       }
     });
     ws.addEventListener("message", event => {
@@ -166,8 +173,13 @@
         if (message?.t === "welcome") {
           // Select the actual game socket only after its authenticated state handshake.
           socket = ws;
-          receiveMessage(message);
+          receiveWelcome(message);
+          evaluateRules();
         } else if (socket === ws) {
+          lastGameMessageAt = Date.now();
+          heartbeatProbeAt = 0;
+          heartbeatTimeoutReported = false;
+          if (message?.t === "pong") report("heartbeat_ok");
           receiveMessage(message);
         }
       } catch (_) {}
@@ -335,6 +347,32 @@
       evaluateRules();
     } catch (_) {}
   });
+
+  // The game protocol uses an application-level {t:"ping"} / {t:"pong"} heartbeat.
+  // Only probe after inbound traffic has gone quiet; never create a parallel WebSocket.
+  setInterval(() => {
+    if (!socket || socket.readyState !== NativeWebSocket.OPEN) return;
+    const now = Date.now();
+    if (!lastGameMessageAt) lastGameMessageAt = now;
+    if (!heartbeatProbeAt && now - lastGameMessageAt > 35000) {
+      try {
+        socket.send(JSON.stringify({ t: "ping" }));
+        heartbeatProbeAt = now;
+        report("heartbeat_probe_sent");
+      } catch (_) {
+        report("heartbeat_probe_error");
+      }
+      return;
+    }
+    if (
+      heartbeatProbeAt &&
+      now - heartbeatProbeAt > 12000 &&
+      !heartbeatTimeoutReported
+    ) {
+      heartbeatTimeoutReported = true;
+      report("heartbeat_timeout");
+    }
+  }, 5000);
 
   setInterval(evaluateRules, 5000);
   report("hook_ready");
