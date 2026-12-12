@@ -179,7 +179,6 @@
           lastGameMessageAt = Date.now();
           heartbeatProbeAt = 0;
           heartbeatTimeoutReported = false;
-          if (message?.t === "pong") report("heartbeat_ok");
           receiveMessage(message);
         }
       } catch (_) {}
