@@ -2,6 +2,8 @@ package com.pokeidle.deck.session
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.pokeidle.deck.BuildConfig
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import java.util.ArrayDeque
 
 enum class RestockExtensionStatus { INSTALLING, READY, FAILED }
 
@@ -31,6 +34,10 @@ class SessionManager(
 ) {
     private val sessions = mutableMapOf<Long, GeckoSession>()
     private val configs = mutableMapOf<Long, AccountConfig>()
+    private val recoveryHandler = Handler(Looper.getMainLooper())
+    private val recoveryTasks = mutableMapOf<Long, Runnable>()
+    private val recoveryDueAt = mutableMapOf<Long, Long>()
+    private val recoveryAttempts = mutableMapOf<Long, ArrayDeque<Long>>()
     private val pageLoadedAccounts = mutableSetOf<Long>()
     // Last requested native Ultra state; avoids reinjecting the same script on every tab switch.
     private val backgroundUltraRequested = mutableMapOf<Long, Boolean>()
@@ -58,6 +65,109 @@ class SessionManager(
         if (_restockExtensionStatus.value == status) return
         _restockExtensionStatus.value = status
         diagnostics.recordEvent("restock_extension_status", detail="status=" + status.name.lowercase())
+    }
+
+    @Synchronized
+    private fun cancelGameConnectionRecovery(accountId: Long) {
+        recoveryTasks.remove(accountId)?.let(recoveryHandler::removeCallbacks)
+        recoveryDueAt.remove(accountId)
+    }
+
+    @Synchronized
+    private fun scheduleGameConnectionRecovery(
+        accountId: Long,
+        session: GeckoSession,
+        delayMs: Long,
+        reason: String
+    ) {
+        val dueAt = SystemClock.elapsedRealtime() + delayMs
+        val existingDueAt = recoveryDueAt[accountId]
+        if (existingDueAt != null && existingDueAt <= dueAt) return
+        cancelGameConnectionRecovery(accountId)
+
+        val task = Runnable {
+            recoveryTasks.remove(accountId)
+            recoveryDueAt.remove(accountId)
+            if (sessions[accountId] !== session || !session.isOpen() ||
+                !pageLoadedAccounts.contains(accountId)
+            ) {
+                diagnostics.recordEvent("game_connection_recovery_skipped", accountId, "reason=session_changed")
+                return@Runnable
+            }
+
+            val now = SystemClock.elapsedRealtime()
+            val attempts = recoveryAttempts.getOrPut(accountId) { ArrayDeque() }
+            while (attempts.peekFirst()?.let { now - it > RECOVERY_WINDOW_MS } == true) {
+                attempts.removeFirst()
+            }
+            if (attempts.size >= MAX_RECOVERY_RELOADS) {
+                diagnostics.recordEvent(
+                    "game_connection_recovery_limited",
+                    accountId,
+                    "reason=$reason attempts=${attempts.size}"
+                )
+                return@Runnable
+            }
+
+            attempts.addLast(now)
+            diagnostics.recordEvent(
+                "game_connection_recovery_reload",
+                accountId,
+                "reason=$reason attempt=${attempts.size}"
+            )
+            runCatching { session.reload() }
+                .onFailure {
+                    diagnostics.recordEvent(
+                        "game_connection_recovery_failed",
+                        accountId,
+                        "error=${it.javaClass.simpleName}"
+                    )
+                }
+        }
+        recoveryTasks[accountId] = task
+        recoveryDueAt[accountId] = dueAt
+        recoveryHandler.postDelayed(task, delayMs)
+        diagnostics.recordEvent(
+            "game_connection_recovery_scheduled",
+            accountId,
+            "reason=$reason delay_ms=$delayMs"
+        )
+    }
+
+    private fun handleGameConnectionEvent(accountId: Long, session: GeckoSession, event: String) {
+        when {
+            event == "game_connected" -> {
+                cancelGameConnectionRecovery(accountId)
+                recoveryAttempts.remove(accountId)
+                diagnostics.recordEvent("game_connection_healthy", accountId)
+            }
+            event.startsWith("socket_closed") -> {
+                val code = event.substringAfter("code=", "0").substringBefore(':').toIntOrNull() ?: 0
+                if (code == 4001 || code == 4003) {
+                    cancelGameConnectionRecovery(accountId)
+                    diagnostics.recordEvent(
+                        "game_connection_terminal",
+                        accountId,
+                        "close_code=$code; automatic_reload=false"
+                    )
+                } else {
+                    scheduleGameConnectionRecovery(
+                        accountId,
+                        session,
+                        SOCKET_RECONNECT_GRACE_MS,
+                        "socket_closed_code_$code"
+                    )
+                }
+            }
+            event == "heartbeat_timeout" || event == "heartbeat_probe_error" -> {
+                scheduleGameConnectionRecovery(
+                    accountId,
+                    session,
+                    HEARTBEAT_RECOVERY_DELAY_MS,
+                    event
+                )
+            }
+        }
     }
 
     private fun logLifecycle(accountId: Long, session: GeckoSession?, event: String) {
@@ -151,6 +261,7 @@ class SessionManager(
                 logLifecycle(accountId, session, "onPageStart(): host=$host")
                 pageLoadedAccounts.remove(accountId)
                 backgroundUltraRequested.remove(accountId)
+                cancelGameConnectionRecovery(accountId)
                 diagnostics.recordEvent("gecko_page_start", accountId, "host=$host")
                 // Keep all game sessions important while background execution is required.
                 // Only Memory Saver may demote non-focused sessions.
@@ -209,11 +320,9 @@ class SessionManager(
                         result
                     )
                 } else if (title?.startsWith(RESTOCK_TITLE_PREFIX) == true) {
-                    diagnostics.recordEvent(
-                        "restock_event",
-                        accountId,
-                        title.removePrefix(RESTOCK_TITLE_PREFIX)
-                    )
+                    val event = title.removePrefix(RESTOCK_TITLE_PREFIX)
+                    diagnostics.recordEvent("restock_event", accountId, event)
+                    handleGameConnectionEvent(accountId, session, event)
                 }
             }
 
@@ -499,6 +608,8 @@ class SessionManager(
 
     @Synchronized
     fun close(accountId: Long) {
+        cancelGameConnectionRecovery(accountId)
+        recoveryAttempts.remove(accountId)
         val session = sessions.remove(accountId)
         logLifecycle(accountId, session, "close(): removendo e fechando sessão")
         diagnostics.recordEvent("session_close", accountId)
@@ -517,6 +628,8 @@ class SessionManager(
         val contextId = "acct-$accountId"
         logLifecycle(accountId, sessions[accountId], "clearSessionData(): limpando contexto $contextId")
         // Close the GeckoSession before deleting its storage context.
+        cancelGameConnectionRecovery(accountId)
+        recoveryAttempts.remove(accountId)
         sessions.remove(accountId)?.close()
         pageLoadedAccounts.remove(accountId)
         backgroundUltraRequested.remove(accountId)
@@ -532,6 +645,10 @@ class SessionManager(
         const val TAG = "PokeIdleDeck"
         const val KEY_MEMORY_SAVER = "pause_background_sessions"
         const val KEY_AUTO_BACKGROUND_ULTRA = "auto_background_ultra"
+        const val SOCKET_RECONNECT_GRACE_MS = 45_000L
+        const val HEARTBEAT_RECOVERY_DELAY_MS = 5_000L
+        const val RECOVERY_WINDOW_MS = 5 * 60_000L
+        const val MAX_RECOVERY_RELOADS = 3
         const val BG_ULTRA_TITLE_PREFIX = "__PIDECK_BG_ULTRA__:"
         const val RESTOCK_TITLE_PREFIX = "__PIDECK_RESTOCK__:"
         val BG_ULTRA_RETRY_RESULTS = setOf("not-ready", "control-not-found", "error", "restore-error")
