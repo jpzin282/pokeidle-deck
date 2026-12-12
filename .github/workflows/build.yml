@@ -2,7 +2,7 @@ name: Build APKs
 
 on:
   push:
-    branches: [ main, experiment/geckoview-161, fix/session-reload-on-switch, experiment/mobile-user-agent-performance, perf/memory-lifecycle-audit, perf/runtime-optimization-2026-12-06, fix/diagnostics-config-application-2026-12-07, perf/auto-ultra-background-2026-12-07, perf/mobile-browser-engine-benchmark-2026-12-07, perf/memory-sampling-and-browser-controls-2026-12-07, feat/automatic-consumable-restock-0.5.4 ]
+    branches: [ main, experiment/geckoview-161, fix/session-reload-on-switch, experiment/mobile-user-agent-performance, perf/memory-lifecycle-audit, perf/runtime-optimization-2026-12-06, fix/diagnostics-config-application-2026-12-07, perf/auto-ultra-background-2026-12-07, perf/mobile-browser-engine-benchmark-2026-12-07, perf/memory-sampling-and-browser-controls-2026-12-07, feat/automatic-consumable-restock-0.5.4, fix/long-session-game-connection-watchdog ]
   workflow_dispatch:
 
 jobs:
@@ -45,6 +45,9 @@ jobs:
             test -s "$RUNNER_TEMP/pokeidle-release.jks"
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Validar sintaxe do watchdog JavaScript
+        run: node --check app/src/main/assets/pokeidle_restock/restock.js
 
       - name: Compilar APK de Debug
         run: gradle assembleDebug --no-daemon
