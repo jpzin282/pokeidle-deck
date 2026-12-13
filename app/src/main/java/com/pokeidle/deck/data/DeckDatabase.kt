@@ -48,7 +48,7 @@ abstract class DeckDatabase : RoomDatabase() {
                     } else {
                         (0 until SLOT_COUNT).firstOrNull { used.add(it) } ?: (SLOT_COUNT + used.size)
                     }
-                    db.execSQL("UPDATE accounts SET slotIndex = ? WHERE id = ?", arrayOf(slot, id))
+                    db.execSQL("UPDATE accounts SET slotIndex = ? WHERE id = ?", arrayOf<Any?>(slot, id))
                 }
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_accounts_slotIndex ON accounts(slotIndex)")
             }
