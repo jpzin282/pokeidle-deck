@@ -24,7 +24,7 @@ fun AccountTile(account: Account, state: SessionState?, onFocus: () -> Unit, onS
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuOpen = false; renameOpen = true })
-                        DropdownMenuItem(text = { Text("Excluir") }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text("Esvaziar espaço") }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
             }

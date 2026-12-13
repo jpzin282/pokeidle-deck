@@ -24,8 +24,8 @@ android {
         applicationId = "com.pokeidle.deck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.5.5-long-session-watchdog"
+        versionCode = 11
+        versionName = "0.5.6-account-slots"
 
         ndk {
             abiFilters.add("arm64-v8a")

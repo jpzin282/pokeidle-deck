@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Account::class, AccountConfig::class, OperationLog::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DeckDatabase : RoomDatabase() {
@@ -19,6 +19,7 @@ abstract class DeckDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var INSTANCE: DeckDatabase? = null
+        private const val SLOT_COUNT = 4
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -32,13 +33,30 @@ abstract class DeckDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN slotIndex INTEGER NOT NULL DEFAULT -1")
+                val ids = mutableListOf<Long>()
+                db.query("SELECT id FROM accounts ORDER BY id").use { cursor ->
+                    while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+                }
+                val used = mutableSetOf<Int>()
+                ids.forEach { id ->
+                    val preferred = (id - 1L).toInt()
+                    val slot = if (preferred in 0 until SLOT_COUNT && used.add(preferred)) {
+                        preferred
+                    } else {
+                        (0 until SLOT_COUNT).firstOrNull { used.add(it) } ?: (SLOT_COUNT + used.size)
+                    }
+                    db.execSQL("UPDATE accounts SET slotIndex = ? WHERE id = ?", arrayOf(slot, id))
+                }
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_accounts_slotIndex ON accounts(slotIndex)")
+            }
+        }
+
         fun get(ctx: Context): DeckDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: Room.databaseBuilder(
-                ctx.applicationContext,
-                DeckDatabase::class.java,
-                "deck.db"
-            )
-                .addMigrations(MIGRATION_1_2)
+            INSTANCE ?: Room.databaseBuilder(ctx.applicationContext, DeckDatabase::class.java, "deck.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { INSTANCE = it }

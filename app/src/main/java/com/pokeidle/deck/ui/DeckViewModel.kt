@@ -56,7 +56,7 @@ class DeckViewModel(
 
     init {
         viewModelScope.launch {
-            if (repo.accountsOnce().isEmpty()) repeat(4) { i -> repo.create(label = "Conta ${i + 1}") }
+            repo.ensureFourSlots()
         }
     }
 
@@ -97,9 +97,9 @@ class DeckViewModel(
     }
 
     fun deleteAccount(accountId: Long) = viewModelScope.launch {
-        sessionManager.close(accountId)
-        repo.delete(accountId)
-        repo.log(accountId, "delete", "Conta excluída")
+        sessionManager.clearSessionData(accountId)
+        repo.resetSlot(accountId)
+        repo.log(accountId, "slot_reset", "Espaço da conta esvaziado; slot preservado")
     }
 
     fun clearAccountData(accountId: Long) = viewModelScope.launch {
