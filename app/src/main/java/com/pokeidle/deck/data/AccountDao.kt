@@ -3,9 +3,9 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 @Dao
 interface AccountDao {
-    @Query("SELECT * FROM accounts ORDER BY id")
+    @Query("SELECT * FROM accounts ORDER BY slotIndex")
     fun observeAll(): Flow<List<Account>>
-    @Query("SELECT * FROM accounts ORDER BY id")
+    @Query("SELECT * FROM accounts ORDER BY slotIndex")
     suspend fun all(): List<Account>
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun byId(id: Long): Account?
